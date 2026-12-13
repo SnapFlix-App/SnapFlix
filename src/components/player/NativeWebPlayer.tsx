@@ -1577,6 +1577,13 @@ export default function NativeWebPlayer({
         const track = effectiveTracks[trackIdx];
         const trackIdToSet = typeof track?.id === 'number' ? track.id : trackIdx;
         hlsRef.current.audioTrack = trackIdToSet;
+        if (videoRef.current && videoRef.current.currentTime > 0) {
+          const t = videoRef.current.currentTime;
+          try {
+            hlsRef.current.startLoad(t);
+            videoRef.current.currentTime = t;
+          } catch {}
+        }
         setCurrentHlsAudioTrack(trackIdx);
         setShowAudioMenu(false);
         setShowMobileDrawer(false);
@@ -2592,6 +2599,13 @@ export default function NativeWebPlayer({
             const trackIdToSet = typeof track?.id === 'number' ? track.id : matchIdx;
             if (hls.audioTrack !== trackIdToSet) {
               hls.audioTrack = trackIdToSet;
+              if (videoRef.current && videoRef.current.currentTime > 0) {
+                const t = videoRef.current.currentTime;
+                try {
+                  hls.startLoad(t);
+                  videoRef.current.currentTime = t;
+                } catch {}
+              }
             }
             setCurrentHlsAudioTrack(matchIdx);
             setActiveLanguage(preferred);
