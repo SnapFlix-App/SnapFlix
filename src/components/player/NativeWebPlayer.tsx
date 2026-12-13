@@ -1608,14 +1608,14 @@ export default function NativeWebPlayer({
     if (currentActiveGroup) {
       for (const prov of currentActiveGroup.results) {
         const matches = prov.streams.filter((s) => {
-          if (!isPlayableStream(s)) return false;
+          if (!isPlayableStream(s) || s.link === selectedStream?.link) return false;
           const langs = getStreamAudioLanguages(s, prov.infoTitle, originalLanguage);
           return langs.includes(targetLang);
         });
         if (matches.length > 0) {
           const currentQ = selectedStream?.quality || '';
-          const sameQuality = currentQ ? matches.find((s) => s.link !== selectedStream?.link && s.quality === currentQ) : null;
-          const diff = sameQuality || matches.find((s) => s.link !== selectedStream?.link) || matches[0];
+          const sameQuality = currentQ ? matches.find((s) => s.quality === currentQ) : null;
+          const diff = sameQuality || matches[0];
           candidateStream = { ...diff, providerName: prov.providerName };
           targetProvKey = currentActiveGroup.key;
           targetProvList = currentActiveGroup.results;
