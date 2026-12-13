@@ -16,6 +16,7 @@ import Rating from "@/components/ui/other/Rating";
 import SectionTitle from "@/components/ui/other/SectionTitle";
 import Trailer from "@/components/ui/overlay/Trailer";
 import { SavedMovieDetails } from "@/types/movie";
+import AudioLanguagesRow from "@/components/ui/other/AudioLanguagesRow";
 
 export interface TvShowOverviewSectionProps {
   tv: AppendToResponse<TvShowDetails, "videos"[], "tvShow">;
@@ -115,6 +116,8 @@ export const TvShowOverviewSection: React.FC<TvShowOverviewSectionProps> = ({
               <LikeButton data={bookmarkData} />
             </div>
           </div>
+
+          <AudioLanguagesRow tmdbId={tv.id} type="tv" season={1} episode={1} />
 
           <div id="story" className="flex flex-col gap-2">
             <SectionTitle color="primary">Story Line</SectionTitle>

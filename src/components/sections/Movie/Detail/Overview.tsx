@@ -17,6 +17,7 @@ import Trailer from "@/components/ui/overlay/Trailer";
 import { Calendar, Clock } from "@/utils/icons";
 import Link from "next/link";
 import { SavedMovieDetails } from "@/types/movie";
+import AudioLanguagesRow from "@/components/ui/other/AudioLanguagesRow";
 
 interface OverviewSectionProps {
   movie: AppendToResponse<MovieDetails, "videos"[], "movie">;
@@ -108,6 +109,8 @@ const OverviewSection: React.FC<OverviewSectionProps> = ({ movie }) => {
               <LikeButton data={bookmarkData} />
             </div>
           </div>
+
+          <AudioLanguagesRow tmdbId={movie.id} type="movie" />
 
           <div id="story" className="flex flex-col gap-2">
             <SectionTitle>Story Line</SectionTitle>
