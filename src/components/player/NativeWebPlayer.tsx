@@ -793,9 +793,15 @@ export default function NativeWebPlayer({
 
   // 0. Initial resume time discovery (from prop, URL ?t=, guest localStorage, or Supabase)
   useEffect(() => {
+    let cancelled = false;
     hasAutoResumedRef.current = false;
+    resumeTimeRef.current = null;
+    lastSavedTimeRef.current = 0;
+    setSavedResumeTime(0);
+    savedResumeTimeRef.current = 0;
 
     const applyResumeTime = (time: number) => {
+      if (cancelled) return;
       setSavedResumeTime(time);
       savedResumeTimeRef.current = time;
     };
@@ -803,7 +809,7 @@ export default function NativeWebPlayer({
     // A. Check explicit initialTime prop
     if (initialTime && initialTime > 0) {
       applyResumeTime(initialTime);
-      return;
+      return () => { cancelled = true; };
     }
 
     // B. Check URL query param (?t=123)
@@ -812,7 +818,7 @@ export default function NativeWebPlayer({
       const t = Number(urlParams.get('t'));
       if (t > 0) {
         applyResumeTime(t);
-        return;
+        return () => { cancelled = true; };
       }
     }
 
@@ -830,7 +836,7 @@ export default function NativeWebPlayer({
 
     if (match && match.last_position > 5 && !match.completed) {
       applyResumeTime(match.last_position);
-      return;
+      return () => { cancelled = true; };
     }
 
     // D. If signed in, check server position
@@ -849,6 +855,10 @@ export default function NativeWebPlayer({
           .catch(() => { });
       }
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [tmdbId, type, season, episode, initialTime, user]);
 
   const triggerDoubleTapFeedback = useCallback((side: 'left' | 'right') => {
