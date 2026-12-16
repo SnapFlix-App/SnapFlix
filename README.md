@@ -147,3 +147,12 @@ npm run deploy
 
 SnapFlix is developed and maintained by **[Farhan Ansari](https://github.com/ansarixfarhan)**.
 All rights reserved. Proprietary software built for private entertainment and playback.
+
+---
+
+## 🔄 Current Player & Catalog Behavior
+
+- **Audio-First + Best Quality Auto-Play**: `NativeWebPlayer` prioritizes **Hindi** streams first (with fallback to other languages if unavailable) and automatically selects the highest available quality (`4K` > `1440p` > `1080p` > `720p` > `480p`).
+- **Audio-Locked Quality Switching**: Switching video quality preserves the active audio language, with `Auto` removed from the quality selector and the current playing quality highlighted.
+- **Hero Billboard**: Displays daily trending titles filtered by **India (`IN`)** / **US (`US`)** release dates so unreleased titles are excluded.
+- **Catalog Filtering**: TV **Specials** (`season_number <= 0`) and excluded special/bonus movies (`video === true` or blocklisted TMDB IDs) are filtered out.
