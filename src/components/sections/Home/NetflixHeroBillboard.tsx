@@ -113,40 +113,61 @@ const NetflixHeroBillboard: React.FC<NetflixHeroBillboardProps> = ({ contentType
   const { data: watchHistory, isLoading: isHistoryLoading } = useWatchHistory();
 
   const { data, isPending, isError, error, refetch, isRefetching } = useQuery({
-    queryKey: [
-      "hero-billboard",
-      currentContent,
-      (watchHistory ?? [])
-        .filter((item) => item.type === currentContent)
-        .map((item) => `${item.media_id}`)
-        .join(","),
-    ],
+    queryKey: ["hero-billboard", currentContent],
     queryFn: async (): Promise<BillboardData> => {
-      const seeds = (watchHistory ?? []).filter((item) => item.type === currentContent);
-
-      if (seeds.length > 0) {
-        try {
-          const recommendationsResponse = await getRecommendationsFromHistory({
-            mediaType: currentContent,
-            seedIds: seeds.map((item) => Number(item.media_id)),
-            excludeIds: (watchHistory ?? []).map((item) => Number(item.media_id)),
-          });
-          const unwrapped = unwrapCatalog(recommendationsResponse);
-          if (unwrapped.results.length > 0) {
-            return { results: unwrapped.results, source: "personalized" };
-          }
-        } catch {
-          // Fall through to trending below.
-        }
-      }
-
       const trendingResponse: CatalogListResponse<Movie | TV> = isTv
         ? await getTrendingTvShows({ timeWindow: "day" })
         : await getTrendingMovies({ timeWindow: "day" });
 
-      return { results: unwrapCatalog(trendingResponse).results, source: "trending" };
+      const now = Date.now();
+      const rawResults = unwrapCatalog(trendingResponse).results;
+
+      if (!isTv) {
+        const topCandidates = rawResults.slice(0, 12);
+        const checked = await Promise.all(
+          topCandidates.map(async (item) => {
+            try {
+              const res = await fetch(`/api/tmdb/movie/${item.id}/release_dates`);
+              if (res.ok) {
+                const json = await res.json();
+                const countries: any[] = Array.isArray(json?.results) ? json.results : [];
+                const inEntry = countries.find((c) => c.iso_3166_1 === "IN");
+                const usEntry = countries.find((c) => c.iso_3166_1 === "US");
+                const target = inEntry || usEntry;
+                const dates: any[] = Array.isArray(target?.release_dates) ? target.release_dates : [];
+                const earliest = dates
+                  .map((d) => Date.parse(d?.release_date))
+                  .filter((ts) => !Number.isNaN(ts))
+                  .sort((a, b) => a - b)[0];
+                if (earliest !== undefined) {
+                  return earliest <= now ? item : null;
+                }
+              }
+            } catch {
+              // Fallback to top-level release_date below
+            }
+            const rawDate = (item as { release_date?: string }).release_date;
+            if (!rawDate) return null;
+            const ts = Date.parse(rawDate);
+            return !Number.isNaN(ts) && ts <= now ? item : null;
+          }),
+        );
+        return {
+          results: checked.filter((item): item is Movie | TV => item !== null),
+          source: "trending",
+        };
+      }
+
+      const releasedOnly = rawResults.filter((item) => {
+        const rawDate = (item as { first_air_date?: string; release_date?: string }).first_air_date
+          || (item as { release_date?: string }).release_date;
+        if (!rawDate) return false;
+        const ts = Date.parse(rawDate);
+        return !Number.isNaN(ts) && ts <= now;
+      });
+
+      return { results: releasedOnly, source: "trending" };
     },
-    enabled: !isHistoryLoading,
     staleTime: 1000 * 60 * 30, // 30 minutes
   });
 

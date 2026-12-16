@@ -1,3 +1,4 @@
+import { isExcludedMovie } from "@/lib/tmdb/movieFilters";
 import {
   CAST_LIMIT,
   CREW_LIMIT,
@@ -102,6 +103,7 @@ export function normalizeCard(raw: RawRecord, hint?: MediaType): MobileCard | nu
 
   const id = positiveId(raw.id);
   if (id === null) return null;
+  if (mediaType === "movie" && isExcludedMovie(raw)) return null;
 
   const title = scalarText(raw.title ?? raw.name ?? raw.original_title ?? raw.original_name, 300);
   const originalTitle = scalarText(raw.original_title ?? raw.original_name ?? raw.title ?? raw.name, 300);
@@ -674,6 +676,7 @@ export function normalizeDetails(raw: RawRecord, mediaType: MediaType): MobileDe
   const groupId = safeGroupId(scalarText(getSeasonGroupIdToSplit(raw), 64));
   const seasons = asRecordArray(raw.seasons)
     .map((season) => normalizeSeason(season, id))
+    .filter((season) => season.seasonNumber > 0)
     .sort((a, b) => a.seasonNumber - b.seasonNumber);
 
   return {
@@ -745,7 +748,7 @@ export function normalizeEpisodeGroup(
       overview: scalarText(season.overview, 1_500),
       episodes,
     };
-  });
+  }).filter((season) => season.seasonNumber > 0);
 
   return {
     groupId,

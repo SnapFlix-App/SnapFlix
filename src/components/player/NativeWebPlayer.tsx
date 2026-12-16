@@ -383,6 +383,25 @@ export function parseWordToLanguage(word: string): string | null {
   return null;
 }
 
+export function hlsTrackMatchesLanguage(
+  track: { name?: string; lang?: string } | null | undefined,
+  targetLang: string
+): boolean {
+  if (!track || !targetLang) return false;
+  const tLang = (track.lang || '').toLowerCase().trim();
+  const tName = (track.name || '').toLowerCase().trim();
+  const parsed = parseWordToLanguage(tName) || parseWordToLanguage(tLang);
+  if (parsed === targetLang) return true;
+  const targetLower = targetLang.toLowerCase().trim();
+  if (tName === targetLower || tLang === targetLower) return true;
+  const aliases = LANG_CODE_ALIASES[targetLang] || [targetLower];
+  return aliases.some((a) => {
+    if (tLang === a || tName === a) return true;
+    if (a.length > 3) return tName.includes(a) || tLang.includes(a);
+    return new RegExp(`\\b${a}\\b`, 'i').test(tName) || new RegExp(`\\b${a}\\b`, 'i').test(tLang);
+  });
+}
+
 export function isHlsStream(stream?: StreamItem | null): boolean {
   if (!stream) return false;
   const type = (stream.type || '').toLowerCase();
@@ -1561,29 +1580,9 @@ export default function NativeWebPlayer({
       : hlsAudioTracks;
 
     if (hlsRef.current && effectiveTracks && effectiveTracks.length > 1) {
-      const aliases = LANG_CODE_ALIASES[targetLang] || [targetLang.toLowerCase()];
-      const trackIdx = effectiveTracks.findIndex((t: any) => {
-        const tLang = (t.lang || '').toLowerCase().trim();
-        const tName = (t.name || '').toLowerCase().trim();
-        const parsed = parseWordToLanguage(tName) || parseWordToLanguage(tLang);
-        return (
-          parsed === targetLang ||
-          tName === targetLang.toLowerCase() ||
-          tLang === targetLang.toLowerCase() ||
-          aliases.some((a) => tLang === a || tName === a || tName.includes(a) || tLang.includes(a))
-        );
-      });
+      const trackIdx = effectiveTracks.findIndex((t: any) => hlsTrackMatchesLanguage(t, targetLang));
       if (trackIdx !== -1) {
-        const track = effectiveTracks[trackIdx];
-        const trackIdToSet = typeof track?.id === 'number' ? track.id : trackIdx;
-        hlsRef.current.audioTrack = trackIdToSet;
-        if (videoRef.current && videoRef.current.currentTime > 0) {
-          const t = videoRef.current.currentTime;
-          try {
-            hlsRef.current.startLoad(t);
-            videoRef.current.currentTime = t;
-          } catch {}
-        }
+        hlsRef.current.audioTrack = trackIdx;
         setCurrentHlsAudioTrack(trackIdx);
         setShowAudioMenu(false);
         setShowMobileDrawer(false);
@@ -1914,9 +1913,7 @@ export default function NativeWebPlayer({
       });
     });
 
-    const options: { key: string; label: string }[] = [
-      { key: 'auto', label: 'Auto' },
-    ];
+    const options: { key: string; label: string }[] = [];
 
     if (discovered.has('2160p')) {
       options.push({ key: '2160p', label: '4K' });
@@ -1938,6 +1935,23 @@ export default function NativeWebPlayer({
 
     return options;
   }, [hlsLevels, providerResults, vidlyResults, vidboltResults, vidriftResults, extraResults, activeLanguage, originalLanguage]);
+
+  const effectiveSelectedQuality = useMemo(() => {
+    if (selectedQuality && selectedQuality !== 'auto' && availableQualities.some((q) => q.key === selectedQuality)) {
+      return selectedQuality;
+    }
+    if (hlsLevels.length > 0 && currentHlsLevel >= 0 && hlsLevels[currentHlsLevel]?.height) {
+      const h = hlsLevels[currentHlsLevel].height;
+      const match = availableQualities.find((q) => Math.abs(parseInt(q.key, 10) - h) <= 50);
+      if (match) return match.key;
+    }
+    if (selectedStream?.quality) {
+      const sq = selectedStream.quality.toLowerCase();
+      const match = availableQualities.find((q) => sq.includes(q.key.replace('p', '')));
+      if (match) return match.key;
+    }
+    return availableQualities[0]?.key || '';
+  }, [selectedQuality, availableQualities, hlsLevels, currentHlsLevel, selectedStream]);
 
   // Handle Quality Selection (Strictly preserves currently active audio language)
   const handleSelectQuality = (targetQuality: string) => {
@@ -1963,6 +1977,7 @@ export default function NativeWebPlayer({
       );
       if (levelIdx !== -1) {
         hlsRef.current.currentLevel = levelIdx;
+        hlsRef.current.nextLevel = levelIdx;
         setCurrentHlsLevel(levelIdx);
         return;
       }
@@ -2449,8 +2464,22 @@ export default function NativeWebPlayer({
         const topLevelStreams: StreamItem[] = (gatewayData.streams || []).filter(isPlayableStream);
         const playableStreams: StreamItem[] = topLevelStreams.length > 0 ? topLevelStreams : flatEngineStreams;
 
-        const hindiStream = playableStreams.find(isHindiStream);
-        const targetStream = hindiStream || playableStreams[0] || null;
+        const getQualityRank = (s: StreamItem): number => {
+          const q = `${s.quality || ''} ${s.server || ''} ${s.tag || ''}`.toLowerCase();
+          if (q.includes('2160') || q.includes('4k')) return 2160;
+          if (q.includes('1440') || q.includes('2k')) return 1440;
+          if (q.includes('1080')) return 1080;
+          if (q.includes('720')) return 720;
+          if (q.includes('480')) return 480;
+          if (q.includes('360')) return 360;
+          return 0;
+        };
+
+        const hindiStreams = playableStreams.filter(isHindiStream);
+        const sortedHindi = [...hindiStreams].sort((a, b) => getQualityRank(b) - getQualityRank(a));
+        const sortedAll = [...playableStreams].sort((a, b) => getQualityRank(b) - getQualityRank(a));
+        const hindiStream = sortedHindi[0] || null;
+        const targetStream = hindiStream || sortedAll[0] || null;
 
         let chosenResults: ProviderResult[] = [];
         let chosenProvider: 'vidly' | 'vidbolt' | 'vidrift' | 'extra' = 'vidly';
@@ -2469,6 +2498,11 @@ export default function NativeWebPlayer({
             chosenProvider = 'vidbolt';
             chosenResults = vbtRes;
             chosen = { ...targetStream, providerName: 'VidBolt Turbo' };
+          } else if (extraRes.some((p) => p.streams.some((s: StreamItem) => s.link === targetStream.link))) {
+            const extraProv = extraRes.find((p) => p.streams.some((s: StreamItem) => s.link === targetStream.link));
+            chosenProvider = 'extra';
+            chosenResults = extraRes;
+            chosen = { ...targetStream, providerName: targetStream.providerName || extraProv?.providerName || 'Backup Cloud' };
           } else {
             if (vrfRes.length > 0) { chosenProvider = 'vidrift'; chosenResults = vrfRes; }
             else if (vlyRes.length > 0) { chosenProvider = 'vidly'; chosenResults = vlyRes; }
@@ -2587,25 +2621,10 @@ export default function NativeWebPlayer({
           if (!tracks || tracks.length === 0) return;
           setHlsAudioTracks(tracks);
           const preferred = userSelectedLangRef.current || activeLanguage || 'Hindi';
-          const aliases = LANG_CODE_ALIASES[preferred] || [preferred.toLowerCase()];
-          const matchIdx = tracks.findIndex((t: any) => {
-            const tLang = (t.lang || '').toLowerCase().trim();
-            const tName = (t.name || '').toLowerCase().trim();
-            const parsed = parseWordToLanguage(tName) || parseWordToLanguage(tLang);
-            return parsed === preferred || aliases.some((a) => tLang === a || tName.includes(a) || tLang.includes(a));
-          });
+          const matchIdx = tracks.findIndex((t: any) => hlsTrackMatchesLanguage(t, preferred));
           if (matchIdx !== -1) {
-            const track = tracks[matchIdx];
-            const trackIdToSet = typeof track?.id === 'number' ? track.id : matchIdx;
-            if (hls.audioTrack !== trackIdToSet) {
-              hls.audioTrack = trackIdToSet;
-              if (videoRef.current && videoRef.current.currentTime > 0) {
-                const t = videoRef.current.currentTime;
-                try {
-                  hls.startLoad(t);
-                  videoRef.current.currentTime = t;
-                } catch {}
-              }
+            if (hls.audioTrack !== matchIdx) {
+              hls.audioTrack = matchIdx;
             }
             setCurrentHlsAudioTrack(matchIdx);
             setActiveLanguage(preferred);
@@ -3711,8 +3730,8 @@ export default function NativeWebPlayer({
       {doubleTapSide && (
         <div
           className={`absolute inset-y-0 w-1/2 pointer-events-none select-none z-25 overflow-hidden flex items-center justify-center transition-opacity duration-300 ${doubleTapSide === 'left'
-              ? 'left-0 rounded-r-full bg-gradient-to-r from-white/[0.06] to-transparent'
-              : 'right-0 rounded-l-full bg-gradient-to-l from-white/[0.06] to-transparent'
+            ? 'left-0 rounded-r-full bg-gradient-to-r from-white/[0.06] to-transparent'
+            : 'right-0 rounded-l-full bg-gradient-to-l from-white/[0.06] to-transparent'
             }`}
         >
           {/* Moving Expanding Ripple Wave */}
@@ -3834,15 +3853,15 @@ export default function NativeWebPlayer({
 
                 <div className="max-h-[min(300px,calc(100vh-160px))] overflow-y-auto space-y-0.5 p-0.5 pr-1">
                   {availableQualities.map((q) => {
-                    const isSelected = selectedQuality === q.key;
+                    const isSelected = effectiveSelectedQuality === q.key;
                     return (
                       <button
                         key={q.key}
                         type="button"
                         onClick={() => handleSelectQuality(q.key)}
                         className={`w-full px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between transition cursor-pointer ${isSelected
-                            ? 'bg-red-600/15 text-white font-semibold border border-red-500/30'
-                            : 'text-gray-300 hover:bg-white/[0.06] hover:text-white'
+                          ? 'bg-red-600/15 text-white font-semibold border border-red-500/30'
+                          : 'text-gray-300 hover:bg-white/[0.06] hover:text-white'
                           }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
@@ -4582,7 +4601,7 @@ export default function NativeWebPlayer({
               {mobileDrawerTab === 'quality' && (
                 <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-0.5">
                   {availableQualities.map((q) => {
-                    const isSelected = selectedQuality === q.key;
+                    const isSelected = effectiveSelectedQuality === q.key;
                     return (
                       <button
                         key={`mobile-q-${q.key}`}
@@ -4592,8 +4611,8 @@ export default function NativeWebPlayer({
                           setShowMobileDrawer(false);
                         }}
                         className={`w-full px-3.5 py-2.5 rounded-xl text-left flex items-center justify-between transition cursor-pointer active:scale-[0.99] ${isSelected
-                            ? 'bg-red-600/20 text-white font-bold border border-red-500/40 shadow-sm'
-                            : 'text-gray-300 hover:bg-white/[0.08] hover:text-white bg-white/[0.03]'
+                          ? 'bg-red-600/20 text-white font-bold border border-red-500/40 shadow-sm'
+                          : 'text-gray-300 hover:bg-white/[0.08] hover:text-white bg-white/[0.03]'
                           }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -4623,8 +4642,8 @@ export default function NativeWebPlayer({
                           handleSelectLanguage(item.name);
                         }}
                         className={`w-full px-3.5 py-2.5 rounded-xl text-left flex items-center justify-between transition cursor-pointer active:scale-[0.99] ${isActive
-                            ? 'bg-red-600/20 text-white font-bold border border-red-500/40 shadow-sm'
-                            : 'text-gray-300 hover:bg-white/[0.08] hover:text-white bg-white/[0.03]'
+                          ? 'bg-red-600/20 text-white font-bold border border-red-500/40 shadow-sm'
+                          : 'text-gray-300 hover:bg-white/[0.08] hover:text-white bg-white/[0.03]'
                           }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -4663,8 +4682,8 @@ export default function NativeWebPlayer({
                     type="button"
                     onClick={() => handleSelectSubtitle('off')}
                     className={`w-full px-3.5 py-2.5 rounded-xl text-left flex items-center justify-between transition cursor-pointer active:scale-[0.99] ${activeSubtitleId === 'off'
-                        ? 'bg-red-600/20 text-white font-bold border border-red-500/40 shadow-sm'
-                        : 'text-gray-300 hover:bg-white/[0.08] hover:text-white bg-white/[0.03]'
+                      ? 'bg-red-600/20 text-white font-bold border border-red-500/40 shadow-sm'
+                      : 'text-gray-300 hover:bg-white/[0.08] hover:text-white bg-white/[0.03]'
                       }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -4684,8 +4703,8 @@ export default function NativeWebPlayer({
                         type="button"
                         onClick={() => handleSelectSubtitle(sub.id)}
                         className={`w-full px-3.5 py-2.5 rounded-xl text-left flex items-center justify-between transition cursor-pointer active:scale-[0.99] ${isActive
-                            ? 'bg-red-600/20 text-white font-bold border border-red-500/40 shadow-sm'
-                            : 'text-gray-300 hover:bg-white/[0.08] hover:text-white bg-white/[0.03]'
+                          ? 'bg-red-600/20 text-white font-bold border border-red-500/40 shadow-sm'
+                          : 'text-gray-300 hover:bg-white/[0.08] hover:text-white bg-white/[0.03]'
                           }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">

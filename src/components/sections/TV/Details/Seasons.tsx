@@ -52,6 +52,9 @@ const TvShowsSeasonsSelection = forwardRef<HTMLElement, Props>(({ id, seasons, t
             return false;
           }
         }
+        if (season.season_number <= 0) {
+          return false;
+        }
         return true;
       })
       .sort((a, b) => a.season_number - b.season_number);
