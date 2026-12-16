@@ -47,7 +47,7 @@ class ResponseBodyTooLargeError extends Error {
  * variables, v3 API keys and website fallback credentials are never used here.
  */
 export function getMobileTmdbToken(): string | null {
-  const raw = process.env.TMDB_ACCESS_TOKEN?.trim();
+  const raw = (process.env.TMDB_ACCESS_TOKEN || process.env.NEXT_PUBLIC_TMDB_ACCESS_TOKEN)?.trim();
   if (!raw) return null;
   const withoutPrefix = raw.replace(/^Bearer\s+/i, "").trim();
   const token = cleanSecret(withoutPrefix);
