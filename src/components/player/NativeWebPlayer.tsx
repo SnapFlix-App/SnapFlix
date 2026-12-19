@@ -606,12 +606,106 @@ export default function NativeWebPlayer({
   const [selectedStream, setSelectedStream] = useState<StreamItem | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Active Server Provider ('vidly' | 'vidbolt' | 'vidrift' | 'extra') & Server Switcher States
+  // Active Server Provider ('vidly' | 'vidbolt' | 'vidrift' | 'extra') & Locked Engine States
+  interface ScoredServerEngine {
+    id: string;
+    name: string;
+    providerKey: 'vidly' | 'vidbolt' | 'vidrift' | 'extra';
+    streams: StreamItem[];
+    result: ProviderResult;
+    score: number;
+    langCount: number;
+    qualityCount: number;
+    hasHindi: boolean;
+  }
+
   const [activeServerProvider, setActiveServerProvider] = useState<'vidly' | 'vidbolt' | 'vidrift' | 'extra'>('vidly');
   const [vidlyResults, setVidlyResults] = useState<ProviderResult[]>([]);
   const [vidboltResults, setVidboltResults] = useState<ProviderResult[]>([]);
   const [vidriftResults, setVidriftResults] = useState<ProviderResult[]>([]);
   const [extraResults, setExtraResults] = useState<ProviderResult[]>([]);
+  const [allEngines, setAllEngines] = useState<ScoredServerEngine[]>([]);
+  const [lockedEngineId, setLockedEngineId] = useState<string | null>(null);
+  const [playerStatusText, setPlayerStatusText] = useState<string | null>('Checking servers...');
+  const failedEnginesRef = useRef<Set<string>>(new Set());
+  const lockedEngineObj = useMemo(
+    () => allEngines.find((e) => e.id === lockedEngineId) || null,
+    [allEngines, lockedEngineId]
+  );
+
+  const getStreamQualityRank = (s: StreamItem): number => {
+    const q = `${s.quality || ''} ${s.server || ''} ${s.tag || ''}`.toLowerCase();
+    if (q.includes('2160') || q.includes('4k')) return 2160;
+    if (q.includes('1440') || q.includes('2k')) return 1440;
+    if (q.includes('1080')) return 1080;
+    if (q.includes('720')) return 720;
+    if (q.includes('480')) return 480;
+    if (q.includes('360')) return 360;
+    return 0;
+  };
+
+  const buildScoredEngine = useCallback(
+    (
+      id: string,
+      name: string,
+      providerKey: 'vidly' | 'vidbolt' | 'vidrift' | 'extra',
+      streams: StreamItem[],
+      origLang?: string
+    ): ScoredServerEngine => {
+      const normalizedStreams = streams.map((s) => ({ ...s, providerName: name }));
+      const result: ProviderResult = { providerValue: id, providerName: name, streams: normalizedStreams };
+      const isTsMuxedCastle = id === 'sf-core' || name.toLowerCase().includes('core') || name.toLowerCase().includes('castle');
+
+      const uniqueLangs = new Set<string>();
+      const uniqueQualities = new Set<number>();
+      let maxQ = 0;
+
+      normalizedStreams.forEach((s) => {
+        const rawLang = String(s.language || '').trim();
+        const isCombinedTag = /[/,|+]/.test(rawLang);
+        if (isTsMuxedCastle && isCombinedTag) {
+          // On Web (hls.js), TS-muxed multi-audio playlists expose only 1 playable track
+          const firstLang = rawLang.split(/[/,|+]/) [0]?.trim();
+          const parsedFirst = parseWordToLanguage(firstLang || '');
+          uniqueLangs.add(parsedFirst || origLang || 'Original');
+        } else {
+          const langs = getStreamAudioLanguages(s, undefined, origLang);
+          langs.forEach((l) => uniqueLangs.add(l));
+        }
+
+        const qRank = getStreamQualityRank(s);
+        if (qRank > 0) {
+          uniqueQualities.add(qRank);
+          if (qRank > maxQ) maxQ = qRank;
+        }
+      });
+
+      const hasHindi = Array.from(uniqueLangs).some((l) => l.toLowerCase().includes('hindi'));
+      const maxQBonus = maxQ >= 2160 ? 15 : maxQ >= 1440 ? 12 : maxQ >= 1080 ? 10 : maxQ >= 720 ? 5 : 0;
+      const webFriendlyBonus = isTsMuxedCastle ? 0 : 10;
+
+      // Pure weight-based score (no hardcoded engine order)
+      const score =
+        (hasHindi ? 1000 : 0) +
+        uniqueLangs.size * 100 +
+        uniqueQualities.size * 20 +
+        maxQBonus +
+        webFriendlyBonus;
+
+      return {
+        id,
+        name,
+        providerKey,
+        streams: normalizedStreams,
+        result,
+        score,
+        langCount: uniqueLangs.size,
+        qualityCount: uniqueQualities.size,
+        hasHindi,
+      };
+    },
+    []
+  );
   const [showServerQualityMenu, setShowServerQualityMenu] = useState<boolean>(false);
   const serverQualityMenuRef = useRef<HTMLDivElement>(null);
   const mobileServerRef = useRef<HTMLDivElement>(null);
@@ -629,7 +723,7 @@ export default function NativeWebPlayer({
   const [showControls, setShowControls] = useState(true);
   const [showAudioMenu, setShowAudioMenu] = useState(false);
   const [showMobileDrawer, setShowMobileDrawer] = useState(false);
-  const [mobileDrawerTab, setMobileDrawerTab] = useState<'audio' | 'subtitles' | 'quality'>('audio');
+  const [mobileDrawerTab, setMobileDrawerTab] = useState<'audio' | 'subtitles' | 'quality' | 'server'>('audio');
   const [showEpisodesTray, setShowEpisodesTray] = useState(false);
   const [autoPlayNext, setAutoPlayNext] = useState(true);
   const [selectedEpisodeChunk, setSelectedEpisodeChunk] = useState(0);
@@ -1454,20 +1548,22 @@ export default function NativeWebPlayer({
     return () => document.removeEventListener('pointerdown', handleClickOutside);
   }, [showNextEpPreview]);
 
-  // Available spoken languages across all active providers & current stream HLS tracks
+  // Available spoken languages strictly scoped to the currently locked server (plus live HLS tracks)
   const availableLanguages = useMemo(() => {
     const counts = new Map<string, number>();
     const seenLinks = new Set<string>();
 
-    const allProvidersList = [
-      ...providerResults,
-      ...vidlyResults,
-      ...vidboltResults,
-      ...vidriftResults,
-      ...extraResults,
-    ];
+    const scopedProvidersList = lockedEngineObj
+      ? [lockedEngineObj.result]
+      : [
+          ...providerResults,
+          ...vidlyResults,
+          ...vidboltResults,
+          ...vidriftResults,
+          ...extraResults,
+        ];
 
-    allProvidersList.forEach((prov) => {
+    scopedProvidersList.forEach((prov) => {
       prov.streams?.forEach((s) => {
         if (!isPlayableStream(s)) return;
         const linkKey = s.link || String(prov.providerName);
@@ -1514,7 +1610,7 @@ export default function NativeWebPlayer({
         if (b.name === 'English') return 1;
         return b.count - a.count;
       });
-  }, [providerResults, vidlyResults, vidboltResults, vidriftResults, extraResults, originalLanguage, hlsAudioTracks]);
+  }, [lockedEngineObj, providerResults, vidlyResults, vidboltResults, vidriftResults, extraResults, originalLanguage, hlsAudioTracks]);
 
   // Keep activeLanguage in sync with current stream
   useEffect(() => {
@@ -1590,65 +1686,31 @@ export default function NativeWebPlayer({
       }
     }
 
-    // 2. Cross-server switch: find best playable stream supporting targetLang across providers
+    // 2. Strictly stay inside the currently locked server (no silent cross-server jump)
     let candidateStream: StreamItem | null = null;
-    let targetProvKey: 'vidly' | 'vidbolt' | 'vidrift' | 'extra' = activeServerProvider;
-    let targetProvList: ProviderResult[] = providerResults;
+    let targetProvKey: 'vidly' | 'vidbolt' | 'vidrift' | 'extra' = lockedEngineObj?.providerKey || activeServerProvider;
+    let targetProvList: ProviderResult[] = lockedEngineObj ? [lockedEngineObj.result] : providerResults;
 
-    const allProvidersWithKeys: Array<{ key: 'vidly' | 'vidbolt' | 'vidrift' | 'extra'; results: ProviderResult[] }> = [
-      { key: 'vidly', results: vidlyResults },
-      { key: 'vidbolt', results: vidboltResults },
-      { key: 'vidrift', results: vidriftResults },
-      { key: 'extra', results: extraResults },
-    ];
-
-    // A. Check current active provider first
-    const currentActiveGroup = allProvidersWithKeys.find((g) => g.key === activeServerProvider);
-    if (currentActiveGroup) {
-      for (const prov of currentActiveGroup.results) {
-        const matches = prov.streams.filter((s) => {
-          if (!isPlayableStream(s) || s.link === selectedStream?.link) return false;
-          const langs = getStreamAudioLanguages(s, prov.infoTitle, originalLanguage);
-          return langs.includes(targetLang);
-        });
-        if (matches.length > 0) {
-          const currentQ = selectedStream?.quality || '';
-          const sameQuality = currentQ ? matches.find((s) => s.quality === currentQ) : null;
-          const diff = sameQuality || matches[0];
-          candidateStream = { ...diff, providerName: prov.providerName };
-          targetProvKey = currentActiveGroup.key;
-          targetProvList = currentActiveGroup.results;
-          break;
-        }
-      }
-    }
-
-    // B. If current provider has no alternative stream for targetLang, search ALL other providers
-    if (!candidateStream) {
-      for (const group of allProvidersWithKeys) {
-        if (group.key === activeServerProvider) continue;
-        for (const prov of group.results) {
-          const matches = prov.streams.filter((s) => {
-            if (!isPlayableStream(s)) return false;
-            const langs = getStreamAudioLanguages(s, prov.infoTitle, originalLanguage);
-            return langs.includes(targetLang);
-          });
-          if (matches.length > 0) {
-            const currentQ = selectedStream?.quality || '';
-            const sameQuality = currentQ ? matches.find((s) => s.quality === currentQ) : null;
-            const diff = sameQuality || matches[0];
-            candidateStream = { ...diff, providerName: prov.providerName };
-            targetProvKey = group.key;
-            targetProvList = group.results;
-            break;
-          }
-        }
-        if (candidateStream) break;
+    for (const prov of targetProvList) {
+      const matches = prov.streams.filter((s) => {
+        if (!isPlayableStream(s) || s.link === selectedStream?.link) return false;
+        const langs = getStreamAudioLanguages(s, prov.infoTitle, originalLanguage);
+        return langs.includes(targetLang);
+      });
+      if (matches.length > 0) {
+        const currentQ = selectedStream?.quality || '';
+        const sameQuality = currentQ ? matches.find((s) => s.quality === currentQ) : null;
+        const bestMatch = sameQuality || [...matches].sort((a, b) => getStreamQualityRank(b) - getStreamQualityRank(a))[0];
+        candidateStream = { ...bestMatch, providerName: prov.providerName };
+        break;
       }
     }
 
     if (candidateStream) {
       resumeTimeRef.current = videoRef.current?.currentTime || currentTime || 0;
+      if (lockedEngineObj) {
+        setPlayerStatusText(`Switching to ${lockedEngineObj.name}...`);
+      }
       setActiveServerProvider(targetProvKey);
       setProviderResults(targetProvList);
       setSelectedStream(candidateStream);
@@ -1870,8 +1932,10 @@ export default function NativeWebPlayer({
       });
     }
 
-    // 2. Check all playable streams matching activeLanguage across all Gateway engines
-    const combinedProviders = [...providerResults, ...vidlyResults, ...vidboltResults, ...vidriftResults, ...extraResults];
+    // 2. Strictly check streams inside the currently locked server matching activeLanguage
+    const combinedProviders = lockedEngineObj
+      ? [lockedEngineObj.result]
+      : [...providerResults, ...vidlyResults, ...vidboltResults, ...vidriftResults, ...extraResults];
     const hasLangMatchedStreams = combinedProviders.some((prov) =>
       prov.streams.some((s) => isPlayableStream(s) && getStreamAudioLanguages(s, prov.infoTitle, originalLanguage).includes(activeLanguage))
     );
@@ -1934,7 +1998,7 @@ export default function NativeWebPlayer({
     }
 
     return options;
-  }, [hlsLevels, providerResults, vidlyResults, vidboltResults, vidriftResults, extraResults, activeLanguage, originalLanguage]);
+  }, [lockedEngineObj, hlsLevels, providerResults, vidlyResults, vidboltResults, vidriftResults, extraResults, activeLanguage, originalLanguage]);
 
   const effectiveSelectedQuality = useMemo(() => {
     if (selectedQuality && selectedQuality !== 'auto' && availableQualities.some((q) => q.key === selectedQuality)) {
@@ -1993,15 +2057,11 @@ export default function NativeWebPlayer({
       return srv.includes(`${targetHeight}p`) || srv.includes(String(targetHeight));
     };
 
-    const orderedProviders: Array<{ key: 'vidly' | 'vidbolt' | 'vidrift' | 'extra'; results: ProviderResult[] }> = [
-      { key: activeServerProvider, results: providerResults },
-      { key: 'vidrift', results: vidriftResults },
-      { key: 'vidly', results: vidlyResults },
-      { key: 'vidbolt', results: vidboltResults },
-      { key: 'extra', results: extraResults },
-    ];
+    const orderedProviders: Array<{ key: 'vidly' | 'vidbolt' | 'vidrift' | 'extra'; results: ProviderResult[] }> = lockedEngineObj
+      ? [{ key: lockedEngineObj.providerKey, results: [lockedEngineObj.result] }]
+      : [{ key: activeServerProvider, results: providerResults }];
 
-    // 2. Cross-engine switch: strictly match ACTIVE AUDIO LANGUAGE + target quality
+    // 2. Strictly stay inside the locked server: match ACTIVE AUDIO LANGUAGE + target quality
     let candidate: StreamItem | null = null;
     let targetGroup: { key: 'vidly' | 'vidbolt' | 'vidrift' | 'extra'; results: ProviderResult[] } | null = null;
 
@@ -2071,8 +2131,9 @@ export default function NativeWebPlayer({
       });
     }
 
-    // 2. From all streams of the CURRENT active server (providerResults only)
-    providerResults.forEach((prov) => {
+    // 2. Strictly from the CURRENT locked server's streams
+    const scopedSubtitleProviders = lockedEngineObj ? [lockedEngineObj.result] : providerResults;
+    scopedSubtitleProviders.forEach((prov) => {
       prov.streams?.forEach((s) => {
         if (s.subtitles && Array.isArray(s.subtitles)) {
           s.subtitles.forEach((sub, idx) => {
@@ -2107,20 +2168,11 @@ export default function NativeWebPlayer({
       }
     });
 
-    // 4. Auto-fetched OpenSubtitles (available for all servers!)
-    autoSubtitles.forEach((sub) => {
-      if (!seenTitles.has(sub.title.toLowerCase()) && !seenUris.has(sub.uri)) {
-        seenUris.add(sub.uri);
-        seenTitles.add(sub.title.toLowerCase());
-        list.push(sub);
-      }
-    });
-
-    // 5. User uploaded / searched subtitles
+    // 4. User uploaded / searched subtitles (global OpenSubtitles excluded so subtitles match selected server only)
     uploadedSubtitles.forEach(s => list.push(s));
 
     return list;
-  }, [selectedStream, providerResults, hlsSubtitles, autoSubtitles, uploadedSubtitles]);
+  }, [selectedStream, lockedEngineObj, providerResults, hlsSubtitles, uploadedSubtitles]);
 
   // Handle Subtitle Selection
   const handleSelectSubtitle = (subId: string) => {
@@ -2302,69 +2354,107 @@ export default function NativeWebPlayer({
   };
 
   // Smart Auto Failover across all Gateway engines if current stream fails or stalls
+  const switchToLockedEngine = useCallback(
+    (engine: ScoredServerEngine, mode: 'Loading' | 'Switching to' = 'Switching to') => {
+      const currentPos = videoRef.current?.currentTime || currentTime || 0;
+      if (currentPos > 0) {
+        resumeTimeRef.current = currentPos;
+      }
+
+      const playable = engine.streams.filter(isPlayableStream);
+      if (playable.length === 0) return false;
+
+      // Try active language first, then Hindi, then first available language
+      const preferredLang = userSelectedLangRef.current || activeLanguage || 'Hindi';
+      const matchesPreferred = playable.filter((s) =>
+        getStreamAudioLanguages(s, undefined, originalLanguage).includes(preferredLang)
+      );
+      const matchesHindi = playable.filter((s) =>
+        getStreamAudioLanguages(s, undefined, originalLanguage).includes('Hindi')
+      );
+      const pool = matchesPreferred.length > 0 ? matchesPreferred : matchesHindi.length > 0 ? matchesHindi : playable;
+      const sortedPool = [...pool].sort((a, b) => getStreamQualityRank(b) - getStreamQualityRank(a));
+      const nextStream = sortedPool[0];
+
+      const nextLangs = getStreamAudioLanguages(nextStream, undefined, originalLanguage);
+      const resolvedLang =
+        matchesPreferred.length > 0
+          ? preferredLang
+          : matchesHindi.length > 0
+          ? 'Hindi'
+          : nextLangs[0] || originalLanguage || 'Original';
+
+      setPlaybackError(null);
+      setHlsLevels([]);
+      setHlsAudioTracks([]);
+      setCurrentHlsAudioTrack(-1);
+      setCurrentHlsLevel(-1);
+      setSelectedQuality('auto');
+      setLockedEngineId(engine.id);
+      setActiveServerProvider(engine.providerKey);
+      setProviderResults([engine.result]);
+      setActiveLanguage(resolvedLang);
+      setPlayerStatusText(`${mode} ${engine.name}...`);
+      setSelectedStream({ ...nextStream, providerName: engine.name });
+      return true;
+    },
+    [activeLanguage, currentTime, originalLanguage]
+  );
+
   const handleAutoFailover = useCallback(() => {
     if (!selectedStream) return false;
 
     failedStreamLinksRef.current.add(selectedStream.link);
 
-    const orderedEngines: Array<{ key: 'vidly' | 'vidbolt' | 'vidrift' | 'extra'; results: ProviderResult[] }> = [
-      { key: activeServerProvider, results: providerResults },
-      { key: 'vidrift', results: vidriftResults },
-      { key: 'vidly', results: vidlyResults },
-      { key: 'vidbolt', results: vidboltResults },
-      { key: 'extra', results: extraResults },
-    ];
+    // 1. Try another healthy stream inside the currently locked server first
+    if (lockedEngineObj) {
+      const sameServerCandidates = lockedEngineObj.streams
+        .filter((s) => isPlayableStream(s) && s.link !== selectedStream.link && !failedStreamLinksRef.current.has(s.link));
 
-    // 1. First priority: alternative stream matching activeLanguage across all engines
-    for (const engine of orderedEngines) {
-      for (const prov of engine.results) {
-        const altMatch = prov.streams.find((s) => {
-          const isPlayable =
-            isPlayableStream(s) &&
-            s.link !== selectedStream.link &&
-            !failedStreamLinksRef.current.has(s.link);
-          if (!isPlayable) return false;
+      const sameLang = sameServerCandidates.filter((s) =>
+        getStreamAudioLanguages(s, undefined, originalLanguage).includes(activeLanguage)
+      );
+      const bestSameServer = (sameLang.length > 0 ? sameLang : sameServerCandidates)
+        .sort((a, b) => getStreamQualityRank(b) - getStreamQualityRank(a))[0];
 
-          const langs = getStreamAudioLanguages(s, prov.infoTitle, originalLanguage);
-          return langs.includes(activeLanguage);
-        });
-
-        if (altMatch) {
-          resumeTimeRef.current = videoRef.current?.currentTime || currentTime || 0;
-          if (engine.key !== activeServerProvider) {
-            setActiveServerProvider(engine.key);
-            setProviderResults(engine.results);
-          }
-          setSelectedStream({ ...altMatch, providerName: prov.providerName });
-          return true;
-        }
+      if (bestSameServer) {
+        resumeTimeRef.current = videoRef.current?.currentTime || currentTime || 0;
+        setPlayerStatusText(`Switching to ${lockedEngineObj.name}...`);
+        setSelectedStream({ ...bestSameServer, providerName: lockedEngineObj.name });
+        return true;
       }
+
+      // Current server exhausted → mark failed
+      failedEnginesRef.current.add(lockedEngineObj.id);
     }
 
-    // 2. Secondary fallback: any other healthy stream across all engines
-    for (const engine of orderedEngines) {
-      for (const prov of engine.results) {
-        const fallbackMatch = prov.streams.find(
-          (s) =>
-            isPlayableStream(s) &&
-            s.link !== selectedStream.link &&
-            !failedStreamLinksRef.current.has(s.link)
-        );
+    // 2. Pick the highest-scored remaining server not in failedEnginesRef
+    const remainingEngines = allEngines
+      .filter((e) => !failedEnginesRef.current.has(e.id) && e.id !== lockedEngineId)
+      .sort((a, b) => b.score - a.score);
 
-        if (fallbackMatch) {
-          resumeTimeRef.current = videoRef.current?.currentTime || currentTime || 0;
-          if (engine.key !== activeServerProvider) {
-            setActiveServerProvider(engine.key);
-            setProviderResults(engine.results);
-          }
-          setSelectedStream({ ...fallbackMatch, providerName: prov.providerName });
-          return true;
-        }
+    for (const nextEngine of remainingEngines) {
+      const hasHealthyStream = nextEngine.streams.some(
+        (s) => isPlayableStream(s) && !failedStreamLinksRef.current.has(s.link)
+      );
+      if (hasHealthyStream && switchToLockedEngine(nextEngine, 'Switching to')) {
+        return true;
       }
+      failedEnginesRef.current.add(nextEngine.id);
     }
 
+    setPlayerStatusText('No stream available');
     return false;
-  }, [selectedStream, activeServerProvider, providerResults, vidriftResults, vidlyResults, vidboltResults, extraResults, activeLanguage, originalLanguage, currentTime]);
+  }, [selectedStream, lockedEngineObj, lockedEngineId, allEngines, activeLanguage, originalLanguage, currentTime, switchToLockedEngine]);
+
+  useEffect(() => {
+    if (!isBuffering || playbackError || !selectedStream?.link) return;
+    const timer = setTimeout(() => {
+      console.warn('[Player] Buffering exceeded 5s, triggering auto-failover');
+      handleAutoFailover();
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [isBuffering, playbackError, selectedStream?.link, handleAutoFailover]);
 
   // Compute first playable stream (for quick-switch when MKV or error occurs)
   const firstPlayableStream = useMemo(() => {
@@ -2403,10 +2493,15 @@ export default function NativeWebPlayer({
 
         // Reset results for this new media load
         standbyFallbackRef.current = null;
+        failedEnginesRef.current.clear();
+        failedStreamLinksRef.current.clear();
         setVidlyResults([]);
         setVidboltResults([]);
         setVidriftResults([]);
         setExtraResults([]);
+        setAllEngines([]);
+        setLockedEngineId(null);
+        setPlayerStatusText('Checking servers...');
         setHlsAudioTracks([]);
         setCurrentHlsAudioTrack(-1);
         userSelectedLangRef.current = null;
@@ -2425,115 +2520,109 @@ export default function NativeWebPlayer({
 
         // Normalize engines dynamically from Gateway response
         const engineList: any[] = Array.isArray(gatewayData.engines) ? gatewayData.engines : [];
-        const vlyStreams = (engineList.find((e) => e.engine === 'vidly')?.streams || []).filter(isPlayableStream);
-        const vbtStreams = (engineList.find((e) => e.engine === 'vidbolt')?.streams || []).filter(isPlayableStream);
-        const vrfStreams = (engineList.find((e) => e.engine === 'vidrift')?.streams || []).filter(isPlayableStream);
 
-        const vlyRes: ProviderResult[] = vlyStreams.length > 0 ? [{ providerValue: 'vidly', providerName: 'SnapFlix Fast', streams: vlyStreams }] : [];
-        const vbtRes: ProviderResult[] = vbtStreams.length > 0 ? [{ providerValue: 'vidbolt', providerName: 'VidBolt Turbo', streams: vbtStreams }] : [];
-        const vrfRes: ProviderResult[] = vrfStreams.length > 0 ? [{ providerValue: 'vidrift', providerName: 'VidRift HD', streams: vrfStreams }] : [];
+        const mapEngineToKey = (engineId: string): 'vidly' | 'vidbolt' | 'vidrift' | 'extra' => {
+          if (engineId === 'sf-fast' || engineId === 'vidly') return 'vidly';
+          if (engineId === 'sf-orion' || engineId === 'vidbolt') return 'vidbolt';
+          if (engineId === 'vidrift') return 'vidrift';
+          return 'extra';
+        };
 
-        // Capture any additional engines returned by Gateway so nothing is ever dropped
-        const knownEngineIds = new Set(['vidly', 'vidbolt', 'vidrift']);
-        const extraRes: ProviderResult[] = engineList
-          .filter((e) => e?.engine && !knownEngineIds.has(e.engine))
-          .map((e) => ({
-            providerValue: e.engine,
-            providerName: e.engineName || e.engine,
-            streams: (e.streams || []).filter(isPlayableStream),
-          }))
-          .filter((p) => p.streams.length > 0);
+        const buildAllScoredEngines = (list: any[]): ScoredServerEngine[] => {
+          const built: ScoredServerEngine[] = [];
+          list.forEach((e) => {
+            if (!e?.engine) return;
+            const playable = (e.streams || []).filter(isPlayableStream);
+            if (playable.length === 0) return;
+            const providerKey = mapEngineToKey(String(e.engine));
+            const displayName = String(e.engineName || e.engine);
+            built.push(buildScoredEngine(String(e.engine), displayName, providerKey, playable, originalLanguage));
+          });
+          // Pure weight-based sort (exact ties preserve Gateway order)
+          return built.sort((a, b) => b.score - a.score);
+        };
+
+        const scoredEngines = buildAllScoredEngines(engineList);
+
+        const vlyRes: ProviderResult[] = scoredEngines.filter((e) => e.providerKey === 'vidly').map((e) => e.result);
+        const vbtRes: ProviderResult[] = scoredEngines.filter((e) => e.providerKey === 'vidbolt').map((e) => e.result);
+        const vrfRes: ProviderResult[] = scoredEngines.filter((e) => e.providerKey === 'vidrift').map((e) => e.result);
+        const extraRes: ProviderResult[] = scoredEngines.filter((e) => e.providerKey === 'extra').map((e) => e.result);
 
         setVidlyResults(vlyRes);
         setVidboltResults(vbtRes);
         setVidriftResults(vrfRes);
         setExtraResults(extraRes);
+        setAllEngines(scoredEngines);
 
-        const isHindiStream = (s: StreamItem) => {
-          const l = (s.language || '').toLowerCase();
-          const t = (s.tag || '').toLowerCase();
-          return l.includes('hindi') || l === 'hin' || l === 'hi' || t.includes('hindi') || t.includes('[hindi]');
-        };
-
-        const flatEngineStreams: StreamItem[] = engineList.flatMap((e) =>
-          (e?.streams || []).filter(isPlayableStream).map((s: StreamItem) => ({
-            ...s,
-            providerName: e.engineName || s.providerName || e.engine,
-          }))
-        );
-        const topLevelStreams: StreamItem[] = (gatewayData.streams || []).filter(isPlayableStream);
-        const playableStreams: StreamItem[] = topLevelStreams.length > 0 ? topLevelStreams : flatEngineStreams;
-
-        const getQualityRank = (s: StreamItem): number => {
-          const q = `${s.quality || ''} ${s.server || ''} ${s.tag || ''}`.toLowerCase();
-          if (q.includes('2160') || q.includes('4k')) return 2160;
-          if (q.includes('1440') || q.includes('2k')) return 1440;
-          if (q.includes('1080')) return 1080;
-          if (q.includes('720')) return 720;
-          if (q.includes('480')) return 480;
-          if (q.includes('360')) return 360;
-          return 0;
-        };
-
-        const hindiStreams = playableStreams.filter(isHindiStream);
-        const sortedHindi = [...hindiStreams].sort((a, b) => getQualityRank(b) - getQualityRank(a));
-        const sortedAll = [...playableStreams].sort((a, b) => getQualityRank(b) - getQualityRank(a));
-        const hindiStream = sortedHindi[0] || null;
-        const targetStream = hindiStream || sortedAll[0] || null;
-
-        let chosenResults: ProviderResult[] = [];
-        let chosenProvider: 'vidly' | 'vidbolt' | 'vidrift' | 'extra' = 'vidly';
-        let chosen: StreamItem | null = null;
-
-        if (targetStream) {
-          if (vrfStreams.some((s: StreamItem) => s.link === targetStream.link)) {
-            chosenProvider = 'vidrift';
-            chosenResults = vrfRes;
-            chosen = { ...targetStream, providerName: 'VidRift HD' };
-          } else if (vlyStreams.some((s: StreamItem) => s.link === targetStream.link)) {
-            chosenProvider = 'vidly';
-            chosenResults = vlyRes;
-            chosen = { ...targetStream, providerName: 'SnapFlix Fast' };
-          } else if (vbtStreams.some((s: StreamItem) => s.link === targetStream.link)) {
-            chosenProvider = 'vidbolt';
-            chosenResults = vbtRes;
-            chosen = { ...targetStream, providerName: 'VidBolt Turbo' };
-          } else if (extraRes.some((p) => p.streams.some((s: StreamItem) => s.link === targetStream.link))) {
-            const extraProv = extraRes.find((p) => p.streams.some((s: StreamItem) => s.link === targetStream.link));
-            chosenProvider = 'extra';
-            chosenResults = extraRes;
-            chosen = { ...targetStream, providerName: targetStream.providerName || extraProv?.providerName || 'Backup Cloud' };
-          } else {
-            if (vrfRes.length > 0) { chosenProvider = 'vidrift'; chosenResults = vrfRes; }
-            else if (vlyRes.length > 0) { chosenProvider = 'vidly'; chosenResults = vlyRes; }
-            else if (vbtRes.length > 0) { chosenProvider = 'vidbolt'; chosenResults = vbtRes; }
-            else { chosenProvider = 'extra'; chosenResults = extraRes; }
-            chosen = targetStream;
-          }
-
-          if (chosenResults.length === 0 && playableStreams.length > 0) {
-            chosenResults = [{ providerValue: chosenProvider, providerName: targetStream.providerName || 'SnapFlix Gateway', streams: playableStreams }];
-          }
-
-          if (hindiStream) {
-            setActiveLanguage('Hindi');
-          } else {
-            const langs = getStreamAudioLanguages(targetStream, chosenResults[0]?.infoTitle, originalLanguage);
-            setActiveLanguage(langs[0] || 'English');
-          }
-        }
-
-        if (!active) return;
-
-        if (!chosen || chosenResults.length === 0) {
+        if (scoredEngines.length === 0) {
+          setPlayerStatusText('No stream available');
           throw new Error('No stream available from active providers.');
         }
 
-        setActiveServerProvider(chosenProvider);
-        setProviderResults(chosenResults);
-        setSelectedStream(chosen);
+        const bestEngine = scoredEngines[0];
+        const hindiInBest = bestEngine.streams.filter((s) =>
+          getStreamAudioLanguages(s, undefined, originalLanguage).includes('Hindi')
+        );
+        const pool = hindiInBest.length > 0 ? hindiInBest : bestEngine.streams;
+        const chosen = [...pool].sort((a, b) => getStreamQualityRank(b) - getStreamQualityRank(a))[0];
+
+        if (!active) return;
+
+        if (!chosen) {
+          setPlayerStatusText('No stream available');
+          throw new Error('No stream available from active providers.');
+        }
+
+        if (hindiInBest.length > 0) {
+          setActiveLanguage('Hindi');
+        } else {
+          const langs = getStreamAudioLanguages(chosen, undefined, originalLanguage);
+          setActiveLanguage(langs[0] || originalLanguage || 'Original');
+        }
+
+        setLockedEngineId(bestEngine.id);
+        setActiveServerProvider(bestEngine.providerKey);
+        setProviderResults([bestEngine.result]);
+        setPlayerStatusText(`Loading ${bestEngine.name}...`);
+        setSelectedStream({ ...chosen, providerName: bestEngine.name });
+
+        // Silent background merge: if any engine was skipped after early deadline, fetch once quietly
+        const hadSkippedEngine = engineList.some(
+          (e) => !e?.success && String(e?.error || '').toLowerCase().includes('early deadline')
+        );
+        if (hadSkippedEngine) {
+          setTimeout(async () => {
+            if (!active) return;
+            try {
+              const bgRes = await fetch(`/api/provider/resolve?${params.toString()}`);
+              if (!bgRes.ok || !active) return;
+              const bgData = await bgRes.json();
+              const bgList: any[] = Array.isArray(bgData?.engines) ? bgData.engines : [];
+              if (!active || bgList.length === 0) return;
+              const bgScored = buildAllScoredEngines(bgList);
+              setAllEngines((prev) => {
+                const byId = new Map<string, ScoredServerEngine>();
+                prev.forEach((item) => byId.set(item.id, item));
+                let changed = false;
+                bgScored.forEach((item) => {
+                  const existing = byId.get(item.id);
+                  if (!existing || item.streams.length > existing.streams.length) {
+                    byId.set(item.id, item);
+                    changed = true;
+                  }
+                });
+                if (!changed) return prev;
+                return Array.from(byId.values()).sort((a, b) => b.score - a.score);
+              });
+            } catch {
+              // Silent ignore — never interrupt active playback
+            }
+          }, 2500);
+        }
       } catch (err: any) {
         if (active) {
+          setPlayerStatusText('No stream available');
           setError(err?.message || 'Failed to discover provider streams.');
         }
       } finally {
@@ -3324,6 +3413,7 @@ export default function NativeWebPlayer({
           setIsBuffering(false);
           setIsPlaying(true);
           setHasStartedPlayback(true);
+          setPlayerStatusText(null);
         }}
         onPause={() => {
           setIsBuffering(false);
@@ -3811,7 +3901,7 @@ export default function NativeWebPlayer({
 
         {/* Top-Right Actions: Quality + Audio & Subtitles + Next Episode */}
         <div className="flex items-center gap-2 sm:gap-3 pointer-events-auto">
-          {/* Quality Button with Clean Single-Column Popover (Servers managed automatically by Gateway) */}
+          {/* Quality & Server Button with Dual-Column Popover (Same style as Audio & Subs) */}
           <div
             className="relative"
             ref={serverQualityMenuRef}
@@ -3834,45 +3924,98 @@ export default function NativeWebPlayer({
                 triggerControls();
               }}
               className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-black/40 hover:bg-black/60 border border-white/15 text-xs font-semibold text-white/90 hover:text-white transition cursor-pointer backdrop-blur-md active:scale-95 shadow-md shrink-0 pointer-events-auto"
-              title="Quality"
+              title="Quality & Server"
             >
               <IoServerOutline size={15} className="text-white/80" />
               <span className="hidden sm:inline">Quality</span>
             </button>
 
-            {/* Clean Quality Popover Window - Desktop (sm+) */}
+            {/* Dual-Column Quality & Server Popover Window - Desktop (sm+) */}
             {showServerQualityMenu && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="hidden sm:flex absolute top-full right-0 mt-2.5 w-[210px] md:w-[230px] bg-[#141414]/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-[0_16px_50px_rgba(0,0,0,0.95)] ring-1 ring-white/5 p-3 z-50 flex-col overflow-hidden text-white animate-in fade-in zoom-in-95 duration-150"
+                className="hidden sm:flex absolute top-full right-0 mt-2.5 w-[320px] md:w-[350px] bg-[#141414]/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-[0_16px_50px_rgba(0,0,0,0.95)] ring-1 ring-white/5 p-3 z-50 flex-row overflow-hidden text-white animate-in fade-in zoom-in-95 duration-150"
               >
-                <div className="px-2 py-1.5 text-[11px] font-bold text-gray-300 uppercase tracking-wider border-b border-white/10 flex items-center gap-1.5 mb-1.5 shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#E50914] shrink-0" />
-                  <span>Quality</span>
+                {/* Left Column: Quality (Strictly locked server) */}
+                <div className="flex-1 flex flex-col min-w-0 pr-3">
+                  <div className="px-2 py-1.5 text-[11px] font-bold text-gray-300 uppercase tracking-wider border-b border-white/10 flex items-center gap-1.5 mb-1.5 shrink-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#E50914] shrink-0" />
+                    <span>Quality</span>
+                  </div>
+
+                  <div className="max-h-[min(300px,calc(100vh-160px))] overflow-y-auto space-y-0.5 p-0.5 pr-1">
+                    {availableQualities.length === 0 ? (
+                      <div className="px-2.5 py-2 text-[11px] text-gray-500">No quality options</div>
+                    ) : (
+                      availableQualities.map((q) => {
+                        const isSelected = effectiveSelectedQuality === q.key;
+                        return (
+                          <button
+                            key={q.key}
+                            type="button"
+                            onClick={() => handleSelectQuality(q.key)}
+                            className={`w-full px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between transition cursor-pointer ${isSelected
+                              ? 'bg-red-600/15 text-white font-semibold border border-red-500/30'
+                              : 'text-gray-300 hover:bg-white/[0.06] hover:text-white'
+                              }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="w-3.5 text-center shrink-0">
+                                {isSelected && <IoCheckmark size={14} className="text-[#E50914] inline font-bold" />}
+                              </span>
+                              <span className="text-[11px] font-medium truncate">{q.label}</span>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
 
-                <div className="max-h-[min(300px,calc(100vh-160px))] overflow-y-auto space-y-0.5 p-0.5 pr-1">
-                  {availableQualities.map((q) => {
-                    const isSelected = effectiveSelectedQuality === q.key;
-                    return (
-                      <button
-                        key={q.key}
-                        type="button"
-                        onClick={() => handleSelectQuality(q.key)}
-                        className={`w-full px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between transition cursor-pointer ${isSelected
-                          ? 'bg-red-600/15 text-white font-semibold border border-red-500/30'
-                          : 'text-gray-300 hover:bg-white/[0.06] hover:text-white'
-                          }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-3.5 text-center shrink-0">
-                            {isSelected && <IoCheckmark size={14} className="text-[#E50914] inline font-bold" />}
-                          </span>
-                          <span className="text-[11px] font-medium truncate">{q.label}</span>
-                        </div>
-                      </button>
-                    );
-                  })}
+                {/* Vertical Partition */}
+                <div className="w-px bg-white/10 self-stretch my-1 shrink-0" />
+
+                {/* Right Column: Server */}
+                <div className="flex-1 flex flex-col min-w-0 pl-3">
+                  <div className="px-2 py-1.5 text-[11px] font-bold text-gray-300 uppercase tracking-wider border-b border-white/10 flex items-center gap-1.5 mb-1.5 shrink-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#E50914] shrink-0" />
+                    <span>Server</span>
+                  </div>
+
+                  <div className="max-h-[min(300px,calc(100vh-160px))] overflow-y-auto space-y-0.5 p-0.5 pr-1">
+                    {allEngines.length === 0 ? (
+                      <div className="px-2.5 py-2 text-[11px] text-gray-500">No servers</div>
+                    ) : (
+                      allEngines.map((eng) => {
+                        const isActiveEngine = lockedEngineId === eng.id;
+                        return (
+                          <button
+                            key={eng.id}
+                            type="button"
+                            onClick={() => {
+                              setShowServerQualityMenu(false);
+                              setShowMobileDrawer(false);
+                              if (!isActiveEngine) {
+                                failedEnginesRef.current.delete(eng.id);
+                                switchToLockedEngine(eng, 'Switching to');
+                              }
+                            }}
+                            className={`w-full px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 transition cursor-pointer ${isActiveEngine
+                              ? 'bg-red-600/15 text-white font-semibold border border-red-500/30'
+                              : 'text-gray-300 hover:bg-white/[0.06] hover:text-white'
+                              }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="w-3.5 text-center shrink-0">
+                                {isActiveEngine && <IoCheckmark size={14} className="text-[#E50914] inline font-bold" />}
+                              </span>
+                              <span className="text-[11px] font-medium truncate">{eng.name}</span>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -3960,9 +4103,11 @@ export default function NativeWebPlayer({
                             )}
                             <div className="truncate">
                               <span className="text-[11px] block font-medium truncate">{item.name}</span>
-                              <span className="text-[9px] text-gray-400 block truncate leading-none">
-                                {item.name === originalLanguage ? 'Original Audio' : `${item.count} sources`}
-                              </span>
+                              {item.name === originalLanguage && (
+                                <span className="text-[9px] text-gray-400 block truncate leading-none">
+                                  Original Audio
+                                </span>
+                              )}
                             </div>
                           </div>
                         </button>
@@ -4195,6 +4340,25 @@ export default function NativeWebPlayer({
           </button>
         </div>
       </div>
+
+      {/* Compact Live Server Status Pill (Strictly above progress bar; no mid-playback buffering state) */}
+      {playerStatusText && (
+        <div
+          className="absolute bottom-[58px] sm:bottom-[72px] left-1/2 -translate-x-1/2 z-40 pointer-events-none transition-opacity duration-200"
+          aria-live="polite"
+        >
+          <div className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full backdrop-blur-md border text-[11px] font-medium shadow-lg ${
+            playerStatusText === 'No stream available'
+              ? 'bg-red-950/80 border-red-500/40 text-red-200'
+              : 'bg-black/70 border-white/15 text-white/90'
+          }`}>
+            {playerStatusText !== 'No stream available' && (
+              <span className="w-2 h-2 rounded-full bg-[#E50914] animate-pulse shrink-0" />
+            )}
+            <span>{playerStatusText}</span>
+          </div>
+        </div>
+      )}
 
       {/* 7. Bottom Control Bar (Sleek Scrubber + Timestamp & Fullscreen) */}
       <div
@@ -4533,7 +4697,7 @@ export default function NativeWebPlayer({
               {/* Top Drag Handle */}
               <div className="w-12 h-1.5 rounded-full bg-white/20 mx-auto mb-3 shrink-0" />
 
-              {/* Header Row with Tabs: Quality | Audio | Subtitles */}
+              {/* Header Row with Tabs: Quality | Server | Audio | Subtitles */}
               <div className="flex items-center justify-between pb-3 mb-2 border-b border-white/10 shrink-0">
                 <div className="flex items-center gap-1.5 p-1 bg-white/10 rounded-xl overflow-x-auto scrollbar-none max-w-[calc(100%-40px)]">
                   <button
@@ -4547,6 +4711,18 @@ export default function NativeWebPlayer({
                     )}
                   >
                     Quality
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMobileDrawerTab('server')}
+                    className={cn(
+                      "px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap",
+                      mobileDrawerTab === 'server'
+                        ? "bg-[#E50914] text-white shadow-sm"
+                        : "text-gray-400 hover:text-white"
+                    )}
+                  >
+                    Server
                   </button>
                   <button
                     type="button"
@@ -4624,6 +4800,43 @@ export default function NativeWebPlayer({
                       </button>
                     );
                   })}
+                </div>
+              )}
+
+              {/* Tab: Server */}
+              {mobileDrawerTab === 'server' && (
+                <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-0.5">
+                  {allEngines.length === 0 ? (
+                    <div className="px-3.5 py-2.5 text-xs text-gray-500">No servers available</div>
+                  ) : (
+                    allEngines.map((eng) => {
+                      const isActiveEngine = lockedEngineId === eng.id;
+                      return (
+                        <button
+                          key={`mobile-srv-${eng.id}`}
+                          type="button"
+                          onClick={() => {
+                            setShowMobileDrawer(false);
+                            if (!isActiveEngine) {
+                              failedEnginesRef.current.delete(eng.id);
+                              switchToLockedEngine(eng, 'Switching to');
+                            }
+                          }}
+                          className={`w-full px-3.5 py-2.5 rounded-xl text-left flex items-center justify-between gap-2 transition cursor-pointer active:scale-[0.99] ${isActiveEngine
+                            ? 'bg-red-600/20 text-white font-bold border border-red-500/40 shadow-sm'
+                            : 'text-gray-300 hover:bg-white/[0.08] hover:text-white bg-white/[0.03]'
+                            }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="w-4 text-center shrink-0">
+                              {isActiveEngine && <IoCheckmark size={15} className="text-[#E50914] font-black inline" />}
+                            </span>
+                            <span className="text-xs font-medium truncate">{eng.name}</span>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
               )}
 
