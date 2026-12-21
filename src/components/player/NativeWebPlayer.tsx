@@ -3606,7 +3606,7 @@ export default function NativeWebPlayer({
             </button>
 
             {/* Next Episode Button */}
-            {(hasNextEpisode || onNextEpisode) && (
+            {hasNextEpisode && onNextEpisode && (
               <button
                 type="button"
                 onClick={(e) => {
@@ -4209,7 +4209,7 @@ export default function NativeWebPlayer({
           </div>
 
           {/* Next Episode Button with Hover Preview Card (Netflix Theme) */}
-          {(hasNextEpisode || onNextEpisode) && (
+          {hasNextEpisode && onNextEpisode && (
             <div
               className="relative"
               ref={nextEpPreviewRef}

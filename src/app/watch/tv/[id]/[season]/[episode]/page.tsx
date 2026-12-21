@@ -282,7 +282,21 @@ const WatchTvPage: NextPage<
     ? new Date(tvDetails.first_air_date).getFullYear()
     : undefined;
 
-  const hasNextEpisode = episodesList.some((e) => e.episode_number === currentEpisode + 1);
+  const nextEpisodeTarget = useMemo(() => {
+    if (episodesList.length === 0) return null;
+    if (episodesList.some((e) => e.episode_number === currentEpisode + 1)) {
+      return { season: currentSeason, episode: currentEpisode + 1 };
+    }
+    const nextSeason = seasonsList
+      .filter((s: any) => s.season_number > currentSeason)
+      .sort((a: any, b: any) => a.season_number - b.season_number)[0];
+    if (nextSeason) {
+      return { season: nextSeason.season_number, episode: 1 };
+    }
+    return null;
+  }, [episodesList, seasonsList, currentSeason, currentEpisode]);
+
+  const hasNextEpisode = Boolean(nextEpisodeTarget);
 
   return (
     <div className="flex flex-col lg:flex-row h-[100dvh] w-full overflow-hidden bg-black select-none">
@@ -342,7 +356,11 @@ const WatchTvPage: NextPage<
             episodeTitle={currentEpisodeData?.name}
             episodes={episodesList}
             hasNextEpisode={hasNextEpisode}
-            onNextEpisode={() => handleSelectEpisode(currentSeason, currentEpisode + 1)}
+            onNextEpisode={
+              nextEpisodeTarget
+                ? () => handleSelectEpisode(nextEpisodeTarget.season, nextEpisodeTarget.episode)
+                : undefined
+            }
             onSelectEpisode={handleSelectEpisode}
             originalLanguage={(tvDetails as any)?.original_language}
             onBack={handleBack}
