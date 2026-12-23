@@ -665,7 +665,7 @@ export default function NativeWebPlayer({
         const isCombinedTag = /[/,|+]/.test(rawLang);
         if (isTsMuxedCastle && isCombinedTag) {
           // On Web (hls.js), TS-muxed multi-audio playlists expose only 1 playable track
-          const firstLang = rawLang.split(/[/,|+]/) [0]?.trim();
+          const firstLang = rawLang.split(/[/,|+]/)[0]?.trim();
           const parsedFirst = parseWordToLanguage(firstLang || '');
           uniqueLangs.add(parsedFirst || origLang || 'Original');
         } else {
@@ -1556,12 +1556,12 @@ export default function NativeWebPlayer({
     const scopedProvidersList = lockedEngineObj
       ? [lockedEngineObj.result]
       : [
-          ...providerResults,
-          ...vidlyResults,
-          ...vidboltResults,
-          ...vidriftResults,
-          ...extraResults,
-        ];
+        ...providerResults,
+        ...vidlyResults,
+        ...vidboltResults,
+        ...vidriftResults,
+        ...extraResults,
+      ];
 
     scopedProvidersList.forEach((prov) => {
       prov.streams?.forEach((s) => {
@@ -2004,10 +2004,13 @@ export default function NativeWebPlayer({
     if (selectedQuality && selectedQuality !== 'auto' && availableQualities.some((q) => q.key === selectedQuality)) {
       return selectedQuality;
     }
-    if (hlsLevels.length > 0 && currentHlsLevel >= 0 && hlsLevels[currentHlsLevel]?.height) {
-      const h = hlsLevels[currentHlsLevel].height;
-      const match = availableQualities.find((q) => Math.abs(parseInt(q.key, 10) - h) <= 50);
-      if (match) return match.key;
+    if (hlsLevels.length > 0) {
+      if (currentHlsLevel >= 0 && hlsLevels[currentHlsLevel]?.height) {
+        const h = hlsLevels[currentHlsLevel].height;
+        const match = availableQualities.find((q) => Math.abs(parseInt(q.key, 10) - h) <= 50);
+        if (match) return match.key;
+      }
+      return availableQualities.some((q) => q.key === 'auto') ? 'auto' : '';
     }
     if (selectedStream?.quality) {
       const sq = selectedStream.quality.toLowerCase();
@@ -2041,8 +2044,11 @@ export default function NativeWebPlayer({
       );
       if (levelIdx !== -1) {
         hlsRef.current.currentLevel = levelIdx;
-        hlsRef.current.nextLevel = levelIdx;
+        hlsRef.current.loadLevel = levelIdx;
         setCurrentHlsLevel(levelIdx);
+        if (videoRef.current && videoRef.current.currentTime > 0) {
+          videoRef.current.currentTime = videoRef.current.currentTime;
+        }
         return;
       }
     }
@@ -2381,8 +2387,8 @@ export default function NativeWebPlayer({
         matchesPreferred.length > 0
           ? preferredLang
           : matchesHindi.length > 0
-          ? 'Hindi'
-          : nextLangs[0] || originalLanguage || 'Original';
+            ? 'Hindi'
+            : nextLangs[0] || originalLanguage || 'Original';
 
       setPlaybackError(null);
       setHlsLevels([]);
@@ -2538,8 +2544,16 @@ export default function NativeWebPlayer({
             const displayName = String(e.engineName || e.engine);
             built.push(buildScoredEngine(String(e.engine), displayName, providerKey, playable, originalLanguage));
           });
-          // Pure weight-based sort (exact ties preserve Gateway order)
-          return built.sort((a, b) => b.score - a.score);
+          // Anime category (including /watch/tv/:id for Japanese anime): always prioritize sf-anime first
+          const isAnimeTitle = String(type) === 'anime' || String(originalLanguage || '').toLowerCase() === 'ja';
+          return built.sort((a, b) => {
+            if (isAnimeTitle) {
+              const aAnime = a.id === 'sf-anime' ? 1 : 0;
+              const bAnime = b.id === 'sf-anime' ? 1 : 0;
+              if (aAnime !== bAnime) return bAnime - aAnime;
+            }
+            return b.score - a.score;
+          });
         };
 
         const scoredEngines = buildAllScoredEngines(engineList);
@@ -2684,7 +2698,7 @@ export default function NativeWebPlayer({
           highBufferWatchdogPeriod: 2,
           nudgeOffset: 0.1,
           nudgeMaxRetry: 5,
-          capLevelToPlayerSize: true,
+          capLevelToPlayerSize: false,
           startLevel: -1,
           autoStartLoad: true,
           startPosition: seekTo > 0 ? seekTo : -1,
@@ -2762,12 +2776,20 @@ export default function NativeWebPlayer({
           }
           executeAutoPlay(videoRef.current);
 
+          const initialLevel =
+            hls.currentLevel >= 0
+              ? hls.currentLevel
+              : hls.loadLevel >= 0
+                ? hls.loadLevel
+                : hls.nextAutoLevel >= 0
+                  ? hls.nextAutoLevel
+                  : -1;
           if (data?.levels && data.levels.length > 0) {
             setHlsLevels(data.levels);
-            setCurrentHlsLevel(hls.currentLevel);
+            setCurrentHlsLevel(initialLevel);
           } else if (hls.levels && hls.levels.length > 0) {
             setHlsLevels(hls.levels);
-            setCurrentHlsLevel(hls.currentLevel);
+            setCurrentHlsLevel(initialLevel);
           }
 
           if (hls.audioTracks && hls.audioTracks.length > 0) {
@@ -4371,11 +4393,10 @@ export default function NativeWebPlayer({
           className="absolute bottom-[58px] sm:bottom-[72px] left-1/2 -translate-x-1/2 z-40 pointer-events-none transition-opacity duration-200"
           aria-live="polite"
         >
-          <div className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full backdrop-blur-md border text-[11px] font-medium shadow-lg ${
-            playerStatusText === 'No stream available'
-              ? 'bg-red-950/80 border-red-500/40 text-red-200'
-              : 'bg-black/70 border-white/15 text-white/90'
-          }`}>
+          <div className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full backdrop-blur-md border text-[11px] font-medium shadow-lg ${playerStatusText === 'No stream available'
+            ? 'bg-red-950/80 border-red-500/40 text-red-200'
+            : 'bg-black/70 border-white/15 text-white/90'
+            }`}>
             {playerStatusText !== 'No stream available' && (
               <span className="w-2 h-2 rounded-full bg-[#E50914] animate-pulse shrink-0" />
             )}
