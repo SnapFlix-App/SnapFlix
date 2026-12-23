@@ -2729,6 +2729,30 @@ export default function NativeWebPlayer({
         };
 
         hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
+          const parsedLevels = (data?.levels && data.levels.length > 0) ? data.levels : (hls.levels || []);
+          if (parsedLevels.length > 0 && typeof MediaSource !== 'undefined') {
+            const isLevelUnsupportedHevc = (lvl: any) => {
+              const vc = String(lvl?.videoCodec || '').trim();
+              if (!vc || !/^(hev1|hvc1)/i.test(vc)) return false;
+              return !MediaSource.isTypeSupported(`video/mp4;codecs="${vc}"`);
+            };
+            const unsupportedCount = parsedLevels.filter(isLevelUnsupportedHevc).length;
+            if (unsupportedCount === parsedLevels.length) {
+              console.warn('[Player] All HLS levels use unsupported HEVC codec, triggering instant failover');
+              hls.destroy();
+              if (!handleAutoFailover()) {
+                setPlaybackError('This stream uses HEVC (H.265) which is not supported by your browser.');
+              }
+              return;
+            }
+            if (unsupportedCount > 0) {
+              const firstPlayableIdx = parsedLevels.findIndex((lvl: any) => !isLevelUnsupportedHevc(lvl));
+              if (firstPlayableIdx >= 0) {
+                hls.currentLevel = firstPlayableIdx;
+              }
+            }
+          }
+
           if (seekTo > 0 && videoRef.current && Math.abs(videoRef.current.currentTime - seekTo) > 2) {
             try {
               videoRef.current.currentTime = seekTo;
