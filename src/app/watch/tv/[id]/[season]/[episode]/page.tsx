@@ -509,11 +509,6 @@ const WatchTvPage: NextPage<
                       <div className="flex items-center justify-between gap-1">
                         <h3 className="text-xs sm:text-sm font-semibold text-white truncate group-hover:text-primary transition-colors">
                           {ep.episode_number}. {ep.name}
-                          {(ep as any).absolute_episode_number && (ep as any).absolute_episode_number !== ep.episode_number && (
-                            <span className="text-[10px] text-gray-400 font-normal ml-1.5">
-                              (Overall #{(ep as any).absolute_episode_number})
-                            </span>
-                          )}
                         </h3>
                         {isPlaying && (
                           <Chip size="sm" color="danger" variant="flat" className="h-5 text-[10px] shrink-0 font-bold">
