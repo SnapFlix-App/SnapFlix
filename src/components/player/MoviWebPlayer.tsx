@@ -1355,9 +1355,8 @@ export function MoviWebPlayer({
         </div>
       )}
       {isSpeed2x && (
-        <div className="pointer-events-none absolute top-12 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 rounded-full bg-[#E50914]/90 px-3 py-1 text-xs font-extrabold tracking-wide text-white shadow-lg">
-          <span>2×</span>
-          <span>Speed</span>
+        <div className="pointer-events-none absolute top-12 left-1/2 -translate-x-1/2 z-40 rounded-full bg-black/70 border border-white/15 px-3.5 py-1.5 text-sm font-extrabold text-white backdrop-blur-md shadow-lg">
+          2× Speed
         </div>
       )}
 
