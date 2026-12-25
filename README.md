@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./snapflix.png" alt="SnapFlix Banner" width="320" />
+<img src="./snapflix.png" alt="SnapFlix Banner" width="180" />
 
 # 🎬 SnapFlix
 
