@@ -3,7 +3,6 @@
 **Copyright (c) 2026 Farhan Ansari. All Rights Reserved.**
 
 ---
-
 ### 1. Ownership & Proprietary Rights
 SnapFlix Web (the "Software") is the exclusive intellectual property and proprietary creation of **Farhan Ansari** ("Owner").
 
