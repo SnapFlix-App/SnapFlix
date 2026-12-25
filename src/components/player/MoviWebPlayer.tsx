@@ -1344,7 +1344,7 @@ export function MoviWebPlayer({
         </div>
       </div>
 
-      {/* Seek ±10s & Hold 2× Speed Indicators */}
+      {/* Seek ±10s indicator (2× toast is handled natively by movi-player OSD) */}
       {seekToast && (
         <div
           className={`pointer-events-none absolute top-1/2 -translate-y-1/2 z-40 rounded-full bg-black/70 border border-white/15 px-3.5 py-1.5 text-sm font-extrabold text-white backdrop-blur-md shadow-lg ${
@@ -1352,11 +1352,6 @@ export function MoviWebPlayer({
           }`}
         >
           {seekToast.text}
-        </div>
-      )}
-      {isSpeed2x && (
-        <div className="pointer-events-none absolute top-12 left-1/2 -translate-x-1/2 z-40 rounded-full bg-black/70 border border-white/15 px-3.5 py-1.5 text-sm font-extrabold text-white backdrop-blur-md shadow-lg">
-          2× Speed
         </div>
       )}
 
