@@ -138,6 +138,12 @@ export function MoviWebPlayer({
   const [nextEpTarget, setNextEpTarget] = useState<{ season: number; episode: number; name: string; still_path?: string } | null>(null);
   const nextEpDismissedRef = useRef<string | null>(null);
   const nextEpPrefetchedRef = useRef<string | null>(null);
+  const [seekToast, setSeekToast] = useState<{ text: string; side: 'left' | 'right' } | null>(null);
+  const [isSpeed2x, setIsSpeed2x] = useState(false);
+  const seekToastTimerRef = useRef<number | null>(null);
+  const lastTapRef = useRef<{ time: number; side: 'left' | 'right' } | null>(null);
+  const holdTimerRef = useRef<number | null>(null);
+  const prevRateRef = useRef<number>(1);
   const [logoPath, setLogoPath] = useState<string | null>(null);
   const [actualHeight, setActualHeight] = useState<number>(0);
   const [showControls, setShowControls] = useState(true);
@@ -1053,6 +1059,108 @@ export function MoviWebPlayer({
     };
   }, [type, season, episode, nextEpTarget, autoPlay, onSelectEpisode]);
 
+  // Keyboard ArrowRight/ArrowLeft ±10s, Double-tap left/right ±10s, Press-and-hold 2× speed
+  useEffect(() => {
+    const getVideo = (): HTMLVideoElement | null => {
+      const el = playerRef.current as any;
+      if (!el) return null;
+      return (el.shadowRoot?.querySelector?.('video') || el) as HTMLVideoElement;
+    };
+
+    const flashSeek = (delta: number, side: 'left' | 'right') => {
+      const video = getVideo();
+      if (!video) return;
+      const cur = Number(video.currentTime || 0);
+      const dur = Number(video.duration || Infinity);
+      const next = Math.max(0, Math.min(dur, cur + delta));
+      try {
+        const el = playerRef.current as any;
+        if (typeof el?.seek === 'function') el.seek(next);
+        else video.currentTime = next;
+      } catch {
+        video.currentTime = next;
+      }
+      setSeekToast({ text: delta > 0 ? '+10s' : '-10s', side });
+      if (seekToastTimerRef.current) window.clearTimeout(seekToastTimerRef.current);
+      seekToastTimerRef.current = window.setTimeout(() => setSeekToast(null), 650);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        flashSeek(10, 'right');
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        flashSeek(-10, 'left');
+      }
+    };
+
+    const container = containerRef.current;
+    const isInteractive = (target: EventTarget | null) => {
+      const node = target as HTMLElement | null;
+      if (!node || typeof node.closest !== 'function') return false;
+      return Boolean(node.closest('button, a, input, [role="slider"], .movi-settings-menu, .movi-controls-bar'));
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (isInteractive(e.composedPath?.()[0] || e.target)) return;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const side: 'left' | 'right' = e.clientX - rect.left < rect.width / 2 ? 'left' : 'right';
+
+      // Press & hold -> 2x speed
+      if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = window.setTimeout(() => {
+        const video = getVideo();
+        if (!video || video.paused) return;
+        prevRateRef.current = video.playbackRate || 1;
+        video.playbackRate = 2;
+        setIsSpeed2x(true);
+      }, 380);
+
+      // Double-tap left/right -> -10s / +10s
+      const now = Date.now();
+      if (lastTapRef.current && now - lastTapRef.current.time < 280 && lastTapRef.current.side === side) {
+        if (holdTimerRef.current) {
+          window.clearTimeout(holdTimerRef.current);
+          holdTimerRef.current = null;
+        }
+        lastTapRef.current = null;
+        flashSeek(side === 'right' ? 10 : -10, side);
+      } else {
+        lastTapRef.current = { time: now, side };
+      }
+    };
+
+    const endHold = () => {
+      if (holdTimerRef.current) {
+        window.clearTimeout(holdTimerRef.current);
+        holdTimerRef.current = null;
+      }
+      if (isSpeed2x) {
+        const video = getVideo();
+        if (video) video.playbackRate = prevRateRef.current || 1;
+        setIsSpeed2x(false);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    container?.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointerup', endHold);
+    window.addEventListener('pointercancel', endHold);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      container?.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointerup', endHold);
+      window.removeEventListener('pointercancel', endHold);
+      if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
+      if (seekToastTimerRef.current) window.clearTimeout(seekToastTimerRef.current);
+    };
+  }, [isSpeed2x]);
+
   const handleMouseMove = () => {};
 
   // Disable context menu on mobile portrait (mouse cursor & normal events stay intact)
@@ -1171,6 +1279,23 @@ export function MoviWebPlayer({
           )}
         </div>
       </div>
+
+      {/* Seek ±10s & Hold 2× Speed Indicators */}
+      {seekToast && (
+        <div
+          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 z-40 rounded-full bg-black/70 border border-white/15 px-3.5 py-1.5 text-sm font-extrabold text-white backdrop-blur-md shadow-lg ${
+            seekToast.side === 'left' ? 'left-[14%]' : 'right-[14%]'
+          }`}
+        >
+          {seekToast.text}
+        </div>
+      )}
+      {isSpeed2x && (
+        <div className="pointer-events-none absolute top-12 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 rounded-full bg-[#E50914]/90 px-3 py-1 text-xs font-extrabold tracking-wide text-white shadow-lg">
+          <span>2×</span>
+          <span>Speed</span>
+        </div>
+      )}
 
       {/* SnapFlix Theme Next Episode Popup (bottom-right, 10s before end) */}
       {type !== 'movie' && autoPlay && nextEpCountdown !== null && nextEpTarget && (() => {
