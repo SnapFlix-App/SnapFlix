@@ -1068,18 +1068,45 @@ export function MoviWebPlayer({
     };
 
     const flashSeek = (delta: number, side: 'left' | 'right') => {
-      const video = getVideo();
-      if (!video) return;
-      const cur = Number(video.currentTime || 0);
-      const dur = Number(video.duration || Infinity);
-      const next = Math.max(0, Math.min(dur, cur + delta));
+      const el = playerRef.current as any;
+      if (!el) return;
+      const root = el.shadowRoot as ShadowRoot | null;
+      const video = (root?.querySelector?.('video') || null) as HTMLVideoElement | null;
+      const slider = root?.querySelector?.('[role="slider"][aria-label="Seek"]') as HTMLElement | null;
+
+      const cur = Number(
+        el.currentTime ||
+        el.player?.getCurrentTime?.() ||
+        video?.currentTime ||
+        slider?.getAttribute('aria-valuenow') ||
+        0
+      );
+      const dur = Number(
+        el.duration ||
+        el.player?.getDuration?.() ||
+        video?.duration ||
+        slider?.getAttribute('aria-valuemax') ||
+        Infinity
+      );
+      const next = Math.max(0, Math.min(Number.isFinite(dur) && dur > 0 ? dur : Infinity, cur + delta));
+
       try {
-        const el = playerRef.current as any;
-        if (typeof el?.seek === 'function') el.seek(next);
-        else video.currentTime = next;
+        if (typeof el.seek === 'function') {
+          el.seek(next);
+        } else if (typeof el.player?.seek === 'function') {
+          el.player.seek(next);
+        } else if (video) {
+          video.currentTime = next;
+        } else {
+          el.currentTime = next;
+        }
       } catch {
-        video.currentTime = next;
+        try {
+          if (video) video.currentTime = next;
+          else el.currentTime = next;
+        } catch {}
       }
+
       setSeekToast({ text: delta > 0 ? '+10s' : '-10s', side });
       if (seekToastTimerRef.current) window.clearTimeout(seekToastTimerRef.current);
       seekToastTimerRef.current = window.setTimeout(() => setSeekToast(null), 650);
