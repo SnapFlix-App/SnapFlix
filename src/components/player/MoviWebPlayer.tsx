@@ -1121,6 +1121,21 @@ export function MoviWebPlayer({
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         flashSeek(-10, 'left');
+      } else if (e.code === 'Space' && !e.repeat) {
+        if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
+        holdTimerRef.current = window.setTimeout(() => {
+          const video = getVideo();
+          if (!video || video.paused) return;
+          prevRateRef.current = video.playbackRate || 1;
+          video.playbackRate = 2;
+          setIsSpeed2x(true);
+        }, 380);
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        endHold();
       }
     };
 
@@ -1175,11 +1190,13 @@ export function MoviWebPlayer({
     };
 
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
     container?.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointerup', endHold);
     window.addEventListener('pointercancel', endHold);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
       container?.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', endHold);
       window.removeEventListener('pointercancel', endHold);
