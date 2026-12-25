@@ -123,4 +123,5 @@ npm run build
 
 ## 📄 License
 
-This project is licensed under the [MIT License](./LICENSE).
+**Proprietary Software — All Rights Reserved.**  
+Copyright (c) 2026 **Farhan Ansari**. See [LICENSE](./LICENSE) for full terms and conditions.
