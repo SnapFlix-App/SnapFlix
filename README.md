@@ -124,4 +124,4 @@ npm run build
 ## 📄 License
 
 **Proprietary Software — All Rights Reserved.**  
-Copyright (c) 2026 **Farhan Ansari**. See [LICENSE](./LICENSE) for full terms and conditions.
+Copyright (c) 2026 **Farhan Ansari**. See [LICENSE](./LICENSE.md) for full terms and conditions.
