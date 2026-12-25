@@ -17,7 +17,7 @@ import { cn } from "@/utils/helpers";
 import BookmarkButton from "@/components/ui/button/BookmarkButton";
 import ShareButton from "@/components/ui/button/ShareButton";
 import type { SavedMovieDetails } from "@/types/movie";
-import NativeWebPlayer from "@/components/player/NativeWebPlayer";
+import MoviWebPlayer from "@/components/player/MoviWebPlayer";
 
 const WatchAnimePage: NextPage<Params<{ id: string; episode: string }>> = ({ params }) => {
   const { id, episode: initialEpisode } = use(params);
@@ -262,7 +262,7 @@ const WatchAnimePage: NextPage<Params<{ id: string; episode: string }>> = ({ par
             )}
           </div>
         ) : (
-          <NativeWebPlayer
+          <MoviWebPlayer
             tmdbId={Number(id)}
             title={animeTitle}
             year={releaseYear}

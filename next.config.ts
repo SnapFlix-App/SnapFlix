@@ -22,6 +22,7 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["@heroui/react"],
     prefetchInlining: true,
+    agentUpgrade: "security",
   },
 };
 

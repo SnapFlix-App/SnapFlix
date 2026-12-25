@@ -18,7 +18,7 @@ import BookmarkButton from "@/components/ui/button/BookmarkButton";
 import ShareButton from "@/components/ui/button/ShareButton";
 import type { SavedMovieDetails } from "@/types/movie";
 import Link from "next/link";
-import NativeWebPlayer from "@/components/player/NativeWebPlayer";
+import MoviWebPlayer from "@/components/player/MoviWebPlayer";
 import { IoSparkles } from "react-icons/io5";
 import { FaClock } from "react-icons/fa6";
 
@@ -192,7 +192,7 @@ const WatchMoviePage: NextPage<Params<{ id: string }>> = ({ params }) => {
             </Button>
           </div>
         ) : (
-          <NativeWebPlayer
+          <MoviWebPlayer
             tmdbId={Number(id)}
             title={movieTitle}
             year={releaseYear}
@@ -218,19 +218,20 @@ const WatchMoviePage: NextPage<Params<{ id: string }>> = ({ params }) => {
 
             {/* Quick Metadata Row */}
             <div className="flex items-center gap-2 text-[11px] text-gray-400 pt-0.5">
-              {movieDetails?.vote_average && (
-                <span className="font-bold text-[#46D369]">
-                  {Math.round(movieDetails.vote_average * 10)}% Match
-                </span>
-              )}
               <span>{releaseYear}</span>
               <span className="border border-white/20 px-1 rounded-xs text-[10px] text-gray-300">
                 {movieDetails?.adult ? "18+" : "16+"}
               </span>
-              {runtimeText && <span>{runtimeText}</span>}
-              <span className="border border-white/20 px-1 rounded-xs text-[10px] text-gray-300">
-                4K Ultra HD
-              </span>
+              {movieDetails?.vote_average ? (
+                <span className="flex items-center gap-1">
+                  <span className="rounded-xs bg-[#F5C518] px-1 py-[1px] text-[9px] font-black tracking-tight text-black leading-none">
+                    IMDb
+                  </span>
+                  <span className="text-[11px] font-semibold text-white">
+                    {movieDetails.vote_average.toFixed(1)}
+                  </span>
+                </span>
+              ) : null}
             </div>
 
             {/* Genres */}

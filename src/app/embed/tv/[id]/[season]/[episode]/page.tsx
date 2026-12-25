@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { tmdb } from "@/api/tmdb";
 import { getTvDetails } from "@/actions/catalog";
 import { getImageUrl } from "@/utils/movies";
-import NativeWebPlayer from "@/components/player/NativeWebPlayer";
+import MoviWebPlayer from "@/components/player/MoviWebPlayer";
 import type { Params } from "@/types";
 
 export default function EmbedTvPage({
@@ -73,7 +73,7 @@ export default function EmbedTvPage({
     <div className="relative w-screen h-screen overflow-hidden bg-black select-none">
       {/* Main Full-Bleed Video Player */}
       <div className="relative w-full h-full">
-        <NativeWebPlayer
+        <MoviWebPlayer
           tmdbId={Number(id)}
           title={seriesName}
           year={releaseYear}

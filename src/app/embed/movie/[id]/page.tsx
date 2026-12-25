@@ -4,7 +4,7 @@ import { use } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { tmdb } from "@/api/tmdb";
 import { getImageUrl } from "@/utils/movies";
-import NativeWebPlayer from "@/components/player/NativeWebPlayer";
+import MoviWebPlayer from "@/components/player/MoviWebPlayer";
 import type { Params } from "@/types";
 
 export default function EmbedMoviePage({ params }: Params<{ id: string }>) {
@@ -32,7 +32,7 @@ export default function EmbedMoviePage({ params }: Params<{ id: string }>) {
     <div className="relative w-screen h-screen overflow-hidden bg-black select-none">
       {/* Main Full-Bleed Video Player */}
       <div className="relative w-full h-full">
-        <NativeWebPlayer
+        <MoviWebPlayer
           tmdbId={Number(id)}
           title={movieTitle}
           year={releaseYear}

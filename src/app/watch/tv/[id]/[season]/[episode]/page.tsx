@@ -17,7 +17,7 @@ import { cn } from "@/utils/helpers";
 import BookmarkButton from "@/components/ui/button/BookmarkButton";
 import ShareButton from "@/components/ui/button/ShareButton";
 import type { SavedMovieDetails } from "@/types/movie";
-import NativeWebPlayer from "@/components/player/NativeWebPlayer";
+import MoviWebPlayer from "@/components/player/MoviWebPlayer";
 
 import { getTvDetails, getTvEpisodeGroup } from "@/actions/catalog";
 import { getSeasonGroupIdToSplit, resolveGroupToSeasons, type ResolvedSeason } from "@/utils/seasonResolver";
@@ -346,7 +346,7 @@ const WatchTvPage: NextPage<
             )}
           </div>
         ) : (
-          <NativeWebPlayer
+          <MoviWebPlayer
             tmdbId={Number(id)}
             title={seriesName}
             year={releaseYear}
