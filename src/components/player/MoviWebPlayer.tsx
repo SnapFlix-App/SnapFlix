@@ -1446,7 +1446,15 @@ export function MoviWebPlayer({
               </p>
             )}
             {overview && (
-              <p className="hidden sm:block text-xs sm:text-sm text-white/75 line-clamp-3 max-w-lg leading-relaxed">
+              <p
+                className="hidden sm:block text-xs sm:text-sm text-white/75 line-clamp-3 max-w-lg leading-relaxed"
+                style={{
+                  display: '-webkit-box',
+                  WebkitLineClamp: 3,
+                  WebkitBoxOrient: 'vertical',
+                  overflow: 'hidden',
+                }}
+              >
                 {overview}
               </p>
             )}
