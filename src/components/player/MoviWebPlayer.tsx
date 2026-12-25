@@ -1067,6 +1067,20 @@ export function MoviWebPlayer({
       return (el.shadowRoot?.querySelector?.('video') || el) as HTMLVideoElement;
     };
 
+    const setPlaybackSpeed = (rate: number) => {
+      const el = playerRef.current as any;
+      if (!el) return;
+      try {
+        if (typeof el.setPlaybackRate === 'function') el.setPlaybackRate(rate);
+        if (typeof el.player?.setPlaybackRate === 'function') el.player.setPlaybackRate(rate);
+        el.playbackRate = rate;
+      } catch {}
+      try {
+        const video = el.shadowRoot?.querySelector?.('video') as HTMLVideoElement | null;
+        if (video) video.playbackRate = rate;
+      } catch {}
+    };
+
     const flashSeek = (delta: number, side: 'left' | 'right') => {
       const el = playerRef.current as any;
       if (!el) return;
@@ -1121,20 +1135,28 @@ export function MoviWebPlayer({
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         flashSeek(-10, 'left');
-      } else if (e.code === 'Space' && !e.repeat) {
+      } else if (e.code === 'Space') {
+        if (e.repeat) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
         holdTimerRef.current = window.setTimeout(() => {
           const video = getVideo();
-          if (!video || video.paused) return;
-          prevRateRef.current = video.playbackRate || 1;
-          video.playbackRate = 2;
+          prevRateRef.current = Number(video?.playbackRate || (playerRef.current as any)?.playbackRate || 1);
+          setPlaybackSpeed(2);
           setIsSpeed2x(true);
-        }, 380);
+        }, 320);
       }
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') {
+        if (isSpeed2x) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
         endHold();
       }
     };
@@ -1157,11 +1179,10 @@ export function MoviWebPlayer({
       if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
       holdTimerRef.current = window.setTimeout(() => {
         const video = getVideo();
-        if (!video || video.paused) return;
-        prevRateRef.current = video.playbackRate || 1;
-        video.playbackRate = 2;
+        prevRateRef.current = Number(video?.playbackRate || (playerRef.current as any)?.playbackRate || 1);
+        setPlaybackSpeed(2);
         setIsSpeed2x(true);
-      }, 380);
+      }, 320);
 
       // Double-tap left/right -> -10s / +10s
       const now = Date.now();
@@ -1183,20 +1204,19 @@ export function MoviWebPlayer({
         holdTimerRef.current = null;
       }
       if (isSpeed2x) {
-        const video = getVideo();
-        if (video) video.playbackRate = prevRateRef.current || 1;
+        setPlaybackSpeed(prevRateRef.current || 1);
         setIsSpeed2x(false);
       }
     };
 
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
     container?.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointerup', endHold);
     window.addEventListener('pointercancel', endHold);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
       container?.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', endHold);
       window.removeEventListener('pointercancel', endHold);
