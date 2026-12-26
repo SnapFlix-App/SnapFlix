@@ -449,9 +449,24 @@ export function MoviWebPlayer({
     el.addEventListener('loadedmetadata', onLoadedMeta);
     el.addEventListener('loadeddata', updateActualHeight);
     el.addEventListener('playing', updateActualHeight);
+
+    // Watch for movi-player's internal "Can't play this file" overlay and auto-fallback immediately
+    const rootNode: Node = el.shadowRoot || el;
+    let fallbackTriggered = false;
+    const obs = new MutationObserver(() => {
+      if (fallbackTriggered) return;
+      const txt = (rootNode as HTMLElement).textContent || '';
+      if (/can'?t play this file/i.test(txt)) {
+        fallbackTriggered = true;
+        onError();
+      }
+    });
+    obs.observe(rootNode, { childList: true, subtree: true, characterData: true });
+
     const heightTimer = setTimeout(updateActualHeight, 1200);
     return () => {
       clearTimeout(heightTimer);
+      obs.disconnect();
       el.removeEventListener('play', onPlay);
       el.removeEventListener('pause', onPause);
       el.removeEventListener('error', onError);
