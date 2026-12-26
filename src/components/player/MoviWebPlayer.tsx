@@ -97,6 +97,8 @@ export function MoviWebPlayer({
   subtitle = '',
   episodeTitle,
   episodes,
+  year,
+  contentRating,
   poster,
   posterPath,
   backdropUrl,
