@@ -96,6 +96,7 @@ export function formatPathLabel(path: string, rawTitle?: string | null): string 
   if (infoMatch) {
     return cleanTitle || `${path}`;
   }
+  if (path === "/") return "Home";
   return path;
 }
 
