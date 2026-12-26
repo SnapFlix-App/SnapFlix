@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminStore } from "@/lib/adminTelemetry";
-import { requireAdminUser } from "@/lib/adminAuth";
+import { requireAdminUser, isAdminEmail } from "@/lib/adminAuth";
 
 const GATEWAY_URL =
   process.env.SNAPFLIX_GATEWAY_URL ||
@@ -16,7 +16,9 @@ export async function GET() {
   const fiveMinAgo = now - 5 * 60 * 1000;
   const thirtyMinAgo = now - 30 * 60 * 1000;
 
-  const allSessions = Array.from(adminStore.sessions.values()).filter((s) => !s.path.startsWith("/admin"));
+  const allSessions = Array.from(adminStore.sessions.values()).filter(
+    (s) => !s.path.startsWith("/admin") && !isAdminEmail(s.email)
+  );
   const activeUsers = allSessions.filter((s) => s.lastSeenAt >= fiveMinAgo);
 
   const pageCounts = new Map<string, number>();
