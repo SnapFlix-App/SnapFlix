@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { adminStore } from "@/lib/adminTelemetry";
-import { requireAdminUser } from "@/lib/adminAuth";
+import { requireAdminUser, isAdminEmail } from "@/lib/adminAuth";
 
 function getAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -35,7 +35,9 @@ export async function GET() {
       if (s.lastSeenAt > prev) lastSeenByUser.set(s.userId, s.lastSeenAt);
     }
   }
-  const users = (data?.users || []).map((u) => ({
+  const users = (data?.users || [])
+    .filter((u) => !isAdminEmail(u.email))
+    .map((u) => ({
     id: u.id,
     email: u.email || null,
     createdAt: u.created_at,
