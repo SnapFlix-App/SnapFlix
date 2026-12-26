@@ -37,6 +37,14 @@ const AuthLoginForm: React.FC<AuthFormProps> = ({ setForm }) => {
       return;
     }
 
+    try {
+      const adminRes = await fetch("/api/admin/overview", { cache: "no-store" });
+      if (adminRes.ok) {
+        return router.push("/admin");
+      }
+    } catch {
+      // ignore
+    }
     return router.push("/");
   });
 
