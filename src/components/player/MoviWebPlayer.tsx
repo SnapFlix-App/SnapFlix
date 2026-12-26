@@ -130,6 +130,42 @@ export function MoviWebPlayer({
     }).catch(() => {});
   }, [tmdbId, type, season, episode, title]);
 
+  useEffect(() => {
+    if (!tmdbId) return;
+    const sendProgress = (useBeacon = false) => {
+      const ct = Number(currentTimeRef.current || 0);
+      const dur = Number(durationRef.current || 0);
+      if (ct <= 0 || dur <= 0) return;
+      const payload = {
+        mediaId: Number(tmdbId),
+        mediaType: type === 'movie' ? 'movie' : 'tv',
+        season: type === 'movie' ? 0 : season,
+        episode: type === 'movie' ? 0 : episode,
+        currentTime: Math.floor(ct),
+        duration: Math.floor(dur),
+        completed: ct / dur >= 0.9,
+      };
+      if (useBeacon && typeof navigator !== 'undefined' && navigator.sendBeacon) {
+        navigator.sendBeacon('/api/player/save-history', JSON.stringify(payload));
+        return;
+      }
+      fetch('/api/player/save-history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+    };
+
+    const id = setInterval(() => sendProgress(false), 5000);
+    const onUnload = () => sendProgress(true);
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('beforeunload', onUnload);
+      sendProgress(true);
+    };
+  }, [tmdbId, type, season, episode]);
+
   const effectivePoster =
     poster || backdropUrl || (posterPath ? `https://image.tmdb.org/t/p/w780${posterPath}` : undefined);
   const effectiveSubtitle =
