@@ -183,6 +183,7 @@ export function MoviWebPlayer({
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isPrebuffering, setIsPrebuffering] = useState(false);
   const [engines, setEngines] = useState<EngineResult[]>([]);
   const [activeEngineId, setActiveEngineId] = useState<string | null>(null);
   const [activeStreamIdx, setActiveStreamIdx] = useState(0);
@@ -463,9 +464,44 @@ export function MoviWebPlayer({
     });
     obs.observe(rootNode, { childList: true, subtree: true, characterData: true });
 
+    // MKV / Decoder-only 15s pre-buffer gate (max 10s wait)
+    const isMkvStream =
+      /\.mkv(\?|$)/i.test(streamUrl || '') ||
+      String(activeStream?.type || '').toLowerCase() === 'mkv';
+    let prebufferTimer: ReturnType<typeof setInterval> | null = null;
+    let prebufferTimeout: ReturnType<typeof setTimeout> | null = null;
+
+    if (isMkvStream) {
+      setIsPrebuffering(true);
+      try { el.pause?.(); } catch {}
+      const finishPrebuffer = () => {
+        if (prebufferTimer) clearInterval(prebufferTimer);
+        if (prebufferTimeout) clearTimeout(prebufferTimeout);
+        prebufferTimer = null;
+        prebufferTimeout = null;
+        setIsPrebuffering(false);
+        try { el.play?.().catch?.(() => {}); } catch {}
+      };
+      prebufferTimer = setInterval(() => {
+        try {
+          const b = el.buffered;
+          const ct = Number(el.currentTime || 0);
+          if (b && b.length > 0) {
+            const end = b.end(b.length - 1);
+            if (end - ct >= 15) finishPrebuffer();
+          }
+        } catch {}
+      }, 300);
+      prebufferTimeout = setTimeout(finishPrebuffer, 10000);
+    } else {
+      setIsPrebuffering(false);
+    }
+
     const heightTimer = setTimeout(updateActualHeight, 1200);
     return () => {
       clearTimeout(heightTimer);
+      if (prebufferTimer) clearInterval(prebufferTimer);
+      if (prebufferTimeout) clearTimeout(prebufferTimeout);
       obs.disconnect();
       el.removeEventListener('play', onPlay);
       el.removeEventListener('pause', onPause);
@@ -1843,9 +1879,12 @@ export function MoviWebPlayer({
       )}
 
       {/* Player Surface */}
-      {loading && (
-        <div className="flex h-full w-full items-center justify-center">
+      {(loading || isPrebuffering) && (
+        <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 bg-black/40">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#E50914] border-t-transparent" />
+          {isPrebuffering && (
+            <span className="text-xs font-medium text-white/75">Buffering stream...</span>
+          )}
         </div>
       )}
 
