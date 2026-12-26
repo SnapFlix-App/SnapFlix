@@ -146,6 +146,7 @@ export function MoviWebPlayer({
   const prevRateRef = useRef<number>(1);
   const suppressClickUntilRef = useRef<number>(0);
   const wasSpaceHoldRef = useRef<boolean>(false);
+  const singleTapTimerRef = useRef<number | null>(null);
   const [logoPath, setLogoPath] = useState<string | null>(null);
   const [actualHeight, setActualHeight] = useState<number>(0);
   const [showControls, setShowControls] = useState(true);
@@ -1207,12 +1208,16 @@ export function MoviWebPlayer({
         setIsSpeed2x(true);
       }, 320);
 
-      // Double-tap left/right -> -10s / +10s (suppress click so it never pauses/plays)
+      // Double-tap left/right -> -10s / +10s (cancel pending single-tap so it NEVER pauses/plays)
       const now = Date.now();
       if (lastTapRef.current && now - lastTapRef.current.time < 280 && lastTapRef.current.side === side) {
         if (holdTimerRef.current) {
           window.clearTimeout(holdTimerRef.current);
           holdTimerRef.current = null;
+        }
+        if (singleTapTimerRef.current) {
+          window.clearTimeout(singleTapTimerRef.current);
+          singleTapTimerRef.current = null;
         }
         lastTapRef.current = null;
         suppressClickUntilRef.current = now + 450;
@@ -1225,10 +1230,31 @@ export function MoviWebPlayer({
     };
 
     const onClickCapture = (e: MouseEvent) => {
+      if (isInteractive(e.composedPath?.()[0] || e.target)) return;
       if (Date.now() < suppressClickUntilRef.current) {
         e.preventDefault();
         e.stopPropagation();
+        return;
       }
+      // Delay single-tap play/pause by 240ms so a double-tap never pauses on tap #1
+      e.preventDefault();
+      e.stopPropagation();
+      if (singleTapTimerRef.current) {
+        window.clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = null;
+        return;
+      }
+      singleTapTimerRef.current = window.setTimeout(() => {
+        singleTapTimerRef.current = null;
+        const el = playerRef.current as any;
+        const video = el?.shadowRoot?.querySelector?.('video') as HTMLVideoElement | null;
+        if (typeof el?.togglePlay === 'function') {
+          el.togglePlay();
+        } else if (video) {
+          if (video.paused) video.play().catch(() => {});
+          else video.pause();
+        }
+      }, 240);
     };
 
     const endHold = () => {
