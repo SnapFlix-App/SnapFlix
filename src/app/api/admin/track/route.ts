@@ -9,11 +9,10 @@ export async function POST(req: NextRequest) {
     const email = body.email ? String(body.email) : null;
     const path = String(body.path || "/");
     let pageTitle = body.pageTitle ? String(body.pageTitle) : null;
-    if (!pageTitle || /^snapflix$/i.test(pageTitle.trim())) {
-      const m = path.match(/^\/(?:watch\/)?(movie|tv)\/(\d+)/i);
-      if (m) {
-        pageTitle = await resolveTmdbTitle(m[1].toLowerCase(), m[2]);
-      }
+    const m = path.match(/^\/(?:watch\/)?(movie|tv)\/(\d+)/i);
+    if (m) {
+      const tmdbTitle = await resolveTmdbTitle(m[1].toLowerCase(), m[2]);
+      if (tmdbTitle) pageTitle = tmdbTitle;
     }
 
     if (body.kind === "playback") {
