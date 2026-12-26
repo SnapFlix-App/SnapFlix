@@ -456,7 +456,7 @@ export function MoviWebPlayer({
     const obs = new MutationObserver(() => {
       if (fallbackTriggered) return;
       const txt = (rootNode as HTMLElement).textContent || '';
-      if (/can'?t play this file/i.test(txt)) {
+      if (/can'?t play/i.test(txt)) {
         fallbackTriggered = true;
         onError();
       }
