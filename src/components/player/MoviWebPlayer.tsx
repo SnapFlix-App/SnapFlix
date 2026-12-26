@@ -214,6 +214,13 @@ export function MoviWebPlayer({
 
         const isAnime = String(type) === 'anime' || String(originalLanguage || '').toLowerCase() === 'ja';
         const scoreEngine = (e: EngineResult) => {
+          const isMkvOnly =
+            e.streams.length > 0 &&
+            e.streams.every(
+              (s) =>
+                /\.mkv(\?|$)/i.test(s.link || s.url || '') ||
+                String(s.type || '').toLowerCase() === 'mkv'
+            );
           const hasHindi = e.streams.some((s) =>
             /\bhindi\b|\bhin\b/i.test(`${s.language || ''} ${s.tag || ''} ${s.server || ''}`)
           );
@@ -222,21 +229,19 @@ export function MoviWebPlayer({
             : e.streams;
           const uniqueQuals = new Set(pool.map((s) => parseQualityNum(s.quality)).filter((n) => n > 0));
           const maxQ = uniqueQuals.size > 0 ? Math.max(...Array.from(uniqueQuals)) : 0;
+          const qScore = maxQ >= 2000 ? 10 : maxQ >= 1000 ? 8 : maxQ >= 700 ? 5 : maxQ >= 450 ? 2 : 0;
+          const animeBoost = isAnime && e.engine === 'sf-anime' ? 50 : 0;
+          const mkvPenalty = isMkvOnly ? -500 : 0;
+          const totalScore = (hasHindi ? 100 : 0) + animeBoost + qScore + uniqueQuals.size + mkvPenalty;
           return {
-            hasHindi: hasHindi ? 1 : 0,
-            qualCount: uniqueQuals.size,
-            maxQ,
-            isAnimePreferred: isAnime && e.engine === 'sf-anime' ? 1 : 0,
+            totalScore,
             priority: e.priority ?? 99,
           };
         };
         const sorted = [...okEngines].sort((a, b) => {
           const sa = scoreEngine(a);
           const sb = scoreEngine(b);
-          if (sa.hasHindi !== sb.hasHindi) return sb.hasHindi - sa.hasHindi;
-          if (sa.isAnimePreferred !== sb.isAnimePreferred) return sb.isAnimePreferred - sa.isAnimePreferred;
-          if (sa.maxQ !== sb.maxQ) return sb.maxQ - sa.maxQ;
-          if (sa.qualCount !== sb.qualCount) return sb.qualCount - sa.qualCount;
+          if (sa.totalScore !== sb.totalScore) return sb.totalScore - sa.totalScore;
           return sa.priority - sb.priority;
         });
 
@@ -1692,7 +1697,7 @@ export function MoviWebPlayer({
           poster={effectivePoster?.includes('image.tmdb.org') ? undefined : effectivePoster}
           theme="dark"
           themecolor="#E50914"
-          sw={activeEngine?.engine === 'sf-hd' ? true : 'auto'}
+          sw="auto"
           engine={streamUrl.toLowerCase().includes('.m3u8') ? 'hlsjs shaka native' : undefined}
           controls
           autoplay
