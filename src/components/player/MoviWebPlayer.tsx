@@ -1214,14 +1214,22 @@ export function MoviWebPlayer({
       }
     };
 
+    const blockDblClick = (e: MouseEvent) => {
+      if (isInteractive(e.composedPath?.()[0] || e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('keyup', onKeyUp, true);
+    container?.addEventListener('dblclick', blockDblClick, true);
     container?.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointerup', endHold);
     window.addEventListener('pointercancel', endHold);
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp, true);
+      container?.removeEventListener('dblclick', blockDblClick, true);
       container?.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', endHold);
       window.removeEventListener('pointercancel', endHold);
