@@ -110,6 +110,26 @@ export function MoviWebPlayer({
   onSelectEpisode,
   className = 'w-full h-full',
 }: MoviWebPlayerProps) {
+  useEffect(() => {
+    if (!tmdbId) return;
+    let sessionId = '';
+    try {
+      sessionId = localStorage.getItem('sf_admin_sid') || '';
+    } catch {}
+    if (!sessionId) return;
+    const path =
+      type === 'movie'
+        ? `/watch/movie/${tmdbId}`
+        : type === 'anime'
+        ? `/watch/anime/${tmdbId}/${episode}`
+        : `/watch/tv/${tmdbId}/${season}/${episode}`;
+    fetch('/api/admin/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, path, pageTitle: title || '' }),
+    }).catch(() => {});
+  }, [tmdbId, type, season, episode, title]);
+
   const effectivePoster =
     poster || backdropUrl || (posterPath ? `https://image.tmdb.org/t/p/w780${posterPath}` : undefined);
   const effectiveSubtitle =
