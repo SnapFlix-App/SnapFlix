@@ -5,6 +5,7 @@ import "../styles/globals.css";
 import "../styles/lightbox.css";
 import Providers from "./providers";
 import TopNavbar from "@/components/ui/layout/TopNavbar";
+import AdminActivityTracker from "@/components/AdminActivityTracker";
 import BottomNavbar from "@/components/ui/layout/BottomNavbar";
 import Sidebar from "@/components/ui/layout/Sidebar";
 import { cn } from "@/utils/helpers";
@@ -106,6 +107,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             />
           </>
         )}
+        <AdminActivityTracker />
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[80] focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-black"

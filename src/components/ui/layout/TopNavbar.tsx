@@ -21,8 +21,9 @@ const TopNavbar = () => {
   const tv = pathName.includes("/tv/");
   const player = pathName.includes("/player") || pathName.startsWith("/watch") || pathName.startsWith("/embed") || pathName.startsWith("/test-movi");
   const auth = pathName.includes("/auth");
+  const admin = pathName.startsWith("/admin");
 
-  if (auth || player) return null;
+  if (auth || player || admin) return null;
 
   const isHome = pathName === "/";
   const isMediaRoute = pathName.startsWith("/movie/") || pathName.startsWith("/tv/");
