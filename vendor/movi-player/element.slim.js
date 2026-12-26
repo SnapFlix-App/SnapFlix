@@ -70838,7 +70838,7 @@ class MoviElement extends HTMLElement {
       if (Q3 < 400 && Q3 > 0) {
         C2 && clearTimeout(C2), C2 = null;
         let A4 = false;
-        this._fastSeekModes.gestures ? s3 < 0.3 * n3 ? (this.performRelativeSeek("left"), A4 = true) : s3 > 0.7 * n3 ? (this.performRelativeSeek("right"), A4 = true) : this.toggleFullscreen() : this.toggleFullscreen(), g2 = A4 ? B3 : 0;
+        this._fastSeekModes.gestures && (s3 < 0.3 * n3 ? (this.performRelativeSeek("left"), A4 = true) : s3 > 0.7 * n3 && (this.performRelativeSeek("right"), A4 = true)), g2 = A4 ? B3 : 0;
       } else g2 = B3, C2 = window.setTimeout(() => {
         if (this.isAnyMenuOpen()) return this.closeAllBottomMenus(), void (g2 = 0);
         const A4 = this.controlsContainer, I4 = A4?.classList.contains("movi-controls-hidden");
@@ -70914,7 +70914,7 @@ class MoviElement extends HTMLElement {
       if (!this._controls) return;
       this.clickTimer && (clearTimeout(this.clickTimer), this.clickTimer = null), this.lastSeekTime = Date.now();
       const g3 = I3.target, C3 = A2.querySelector(".movi-controls-bar");
-      C3 && C3.contains(g3) || (this.toggleFullscreen(), I3.preventDefault(), I3.stopPropagation());
+      C3 && C3.contains(g3) || (I3.preventDefault(), I3.stopPropagation());
     };
     I2.forEach((A3) => {
       A3.addEventListener("dblclick", h2);

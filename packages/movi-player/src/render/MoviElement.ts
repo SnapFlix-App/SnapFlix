@@ -5927,12 +5927,7 @@ export class MoviElement extends HTMLElement {
           } else if (xPos > width * 0.7) {
             this.performRelativeSeek("right");
             didSeek = true;
-          } else {
-            this.toggleFullscreen();
           }
-        } else {
-          // If seek disabled, always treat double tap as fullscreen toggle
-          this.toggleFullscreen();
         }
         // Keep lastTap alive for continuous tapping (like YouTube)
         // If we seeked, next tap should immediately seek again
@@ -6307,9 +6302,7 @@ export class MoviElement extends HTMLElement {
         return;
       }
 
-      // Mouse double click acts as fullscreen toggle only (no fast seek)
-      this.toggleFullscreen();
-
+      // Disabled: mouse double-click fullscreen toggle (handled by ±10s seek)
       e.preventDefault();
       e.stopPropagation();
     };
