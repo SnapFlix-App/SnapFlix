@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
+import { createClient } from '@/utils/supabase/client';
 
 type Tab = 'overview' | 'users' | 'playback' | 'issues';
 
@@ -129,10 +130,16 @@ export default function AdminDashboardPage() {
                 <path d="M21 3v5h-5" />
               </svg>
             </button>
-            <Link
-              href="/"
-              title="Back to App"
-              aria-label="Back to App"
+            <button
+              onClick={async () => {
+                try {
+                  const supabase = createClient();
+                  await supabase.auth.signOut();
+                } catch {}
+                window.location.href = '/';
+              }}
+              title="Logout & Back to App"
+              aria-label="Logout & Back to App"
               className={glassIconBtn}
             >
               <svg
@@ -147,7 +154,7 @@ export default function AdminDashboardPage() {
                 <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
                 <polyline points="9 22 9 12 15 12 15 22" />
               </svg>
-            </Link>
+            </button>
           </div>
         </header>
       </div>
