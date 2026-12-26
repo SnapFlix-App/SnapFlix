@@ -133,8 +133,9 @@ export function MoviWebPlayer({
   useEffect(() => {
     if (!tmdbId) return;
     const sendProgress = (useBeacon = false) => {
-      const ct = Number(currentTimeRef.current || 0);
-      const dur = Number(durationRef.current || 0);
+      const el = playerRef.current as any;
+      const ct = Number(el?.currentTime || 0);
+      const dur = Number(el?.duration || 0);
       if (ct <= 0 || dur <= 0) return;
       const payload = {
         mediaId: Number(tmdbId),
