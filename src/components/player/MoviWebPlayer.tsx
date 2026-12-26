@@ -224,6 +224,14 @@ export function MoviWebPlayer({
                 /\.mkv(\?|$)/i.test(s.link || s.url || '') ||
                 String(s.type || '').toLowerCase() === 'mkv'
             );
+          const isMp4Only =
+            !isMkvOnly &&
+            e.streams.length > 0 &&
+            e.streams.every(
+              (s) =>
+                /\.mp4(\?|$)/i.test(s.link || s.url || '') ||
+                String(s.type || '').toLowerCase() === 'mp4'
+            );
           const hasHindi = e.streams.some((s) =>
             /\bhindi\b|\bhin\b/i.test(`${s.language || ''} ${s.tag || ''} ${s.server || ''}`)
           );
@@ -235,7 +243,8 @@ export function MoviWebPlayer({
           const qScore = maxQ >= 2000 ? 10 : maxQ >= 1000 ? 8 : maxQ >= 700 ? 5 : maxQ >= 450 ? 2 : 0;
           const animeBoost = isAnime && e.engine === 'sf-anime' ? 50 : 0;
           const mkvPenalty = isMkvOnly ? -500 : 0;
-          const totalScore = (hasHindi ? 100 : 0) + animeBoost + qScore + uniqueQuals.size + mkvPenalty;
+          const mp4Penalty = isMp4Only ? -50 : 0;
+          const totalScore = (hasHindi ? 100 : 0) + animeBoost + qScore + uniqueQuals.size + mkvPenalty + mp4Penalty;
           return {
             totalScore,
             priority: e.priority ?? 99,
