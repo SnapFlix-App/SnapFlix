@@ -570,7 +570,8 @@ export function MoviWebPlayer({
         }
         .movi-quality-item[data-src="__auto__"],
         .movi-quality-item[data-track-id="-1"],
-        .movi-gear-btn {
+        .movi-gear-btn,
+        .movi-hold-speed {
           display: none !important;
         }
         [data-sf-episodes-btn="true"] {
@@ -1086,8 +1087,10 @@ export function MoviWebPlayer({
         else el.playbackRate = rate;
       } catch {}
       try {
-        const badge = el.shadowRoot?.querySelector?.('.movi-hold-speed') as HTMLElement | null;
-        if (badge) badge.style.display = rate === 2 ? 'flex' : 'none';
+        const speedIcon = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>`;
+        if (typeof el.showOSD === 'function') {
+          el.showOSD(speedIcon, `${rate}x`);
+        }
       } catch {}
     };
 
