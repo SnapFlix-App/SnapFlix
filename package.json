@@ -14,6 +14,7 @@
     "start": "next start --hostname 0.0.0.0",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
+    "postinstall": "node -e \"const fs=require('fs'),p=require('path');const src='vendor/movi-player',dst='node_modules/movi-player/dist';if(fs.existsSync(src)&&fs.existsSync(dst)){for(const f of fs.readdirSync(src))if(f.endsWith('.js'))fs.copyFileSync(p.join(src,f),p.join(dst,f));}\"",
     "typecheck:mobile": "tsc --noEmit -p tsconfig.mobile.json",
     "test": "npm run test:mobile-api",
     "test:mobile-api": "node --import tsx --test tests/mobile/*.test.ts",
