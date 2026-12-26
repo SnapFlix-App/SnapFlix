@@ -1694,7 +1694,10 @@ export function MoviWebPlayer({
             showPauseOverlay ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
           }`}
         >
-          <div className="max-w-xl space-y-2 sm:space-y-3">
+          <div className="max-w-xl space-y-2.5 sm:space-y-3.5">
+            <p className="text-[10px] sm:text-xs font-semibold tracking-[0.2em] uppercase text-white/60">
+              YOU&apos;RE WATCHING
+            </p>
             {logoPath ? (
               <img
                 src={`https://image.tmdb.org/t/p/w500${logoPath}`}
@@ -1706,14 +1709,35 @@ export function MoviWebPlayer({
                 {title}
               </h2>
             )}
-            {(subtitle || type !== 'movie') && (
-              <p className="text-xs sm:text-base font-semibold text-[#E50914]">
-                {subtitle || `Season ${season}: Episode ${episode}`}
-              </p>
+            {(() => {
+              const epName =
+                episodeTitle ||
+                episodes?.find((ep) => ep.episode_number === episode)?.name ||
+                '';
+              const epLine =
+                type !== 'movie'
+                  ? `S${season} \u00B7 E${episode}${epName ? ` \u00B7 ${epName}` : ''}`
+                  : subtitle || '';
+              return epLine ? (
+                <p className="text-sm sm:text-lg font-bold text-white tracking-tight">
+                  {epLine}
+                </p>
+              ) : null;
+            })()}
+            {(year || contentRating) && (
+              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-white/75">
+                {year && <span className="font-medium">{year}</span>}
+                {year && contentRating && <span className="text-white/40">&bull;</span>}
+                {contentRating && (
+                  <span className="rounded border border-white/30 px-1.5 py-0.5 text-[10px] sm:text-xs font-semibold tracking-wide text-white/85">
+                    {contentRating}
+                  </span>
+                )}
+              </div>
             )}
             {overview && (
               <p
-                className="hidden sm:block text-xs sm:text-sm text-white/75 line-clamp-3 max-w-lg leading-relaxed"
+                className="hidden sm:block text-xs sm:text-sm text-white/70 line-clamp-3 max-w-lg leading-relaxed"
                 style={{
                   display: '-webkit-box',
                   WebkitLineClamp: 3,
