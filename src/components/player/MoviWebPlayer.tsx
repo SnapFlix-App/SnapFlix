@@ -1079,13 +1079,15 @@ export function MoviWebPlayer({
       const el = playerRef.current as any;
       if (!el) return;
       try {
-        if (typeof el.setPlaybackRate === 'function') el.setPlaybackRate(rate);
-        if (typeof el.player?.setPlaybackRate === 'function') el.player.setPlaybackRate(rate);
-        el.playbackRate = rate;
-      } catch {}
-      try {
         const video = el.shadowRoot?.querySelector?.('video') as HTMLVideoElement | null;
         if (video) video.playbackRate = rate;
+        if (typeof el.player?.setPlaybackRate === 'function') el.player.setPlaybackRate(rate);
+        else if (typeof el.setPlaybackRate === 'function') el.setPlaybackRate(rate);
+        else el.playbackRate = rate;
+      } catch {}
+      try {
+        const badge = el.shadowRoot?.querySelector?.('.movi-hold-speed') as HTMLElement | null;
+        if (badge) badge.style.display = rate === 2 ? 'flex' : 'none';
       } catch {}
     };
 
