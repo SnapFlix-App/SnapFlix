@@ -323,7 +323,7 @@ export default function AdminDashboardPage() {
 
                   <div className={`${glassCard} p-4 sm:p-5 space-y-3`}>
                     <h2 className="text-xs font-semibold uppercase tracking-widest text-white/55">
-                      Active Users (Signed-in IDs)
+                      Active Users
                     </h2>
                     {(web.activeUsers || []).length === 0 ? (
                       <p className="text-xs text-white/45">No active users in the last 5 minutes.</p>
@@ -333,7 +333,7 @@ export default function AdminDashboardPage() {
                           <div key={u.sessionId} className="flex items-center justify-between text-xs border-b border-white/[0.06] pb-2">
                             <div className="truncate max-w-[70%]">
                               <span className="font-semibold text-white">
-                                {u.userId ? `ID: ${u.userId}` : 'Guest'}
+                                {u.email || (u.userId ? `ID: ${u.userId}` : 'Guest')}
                               </span>
                               <span className="ml-2 text-white/45 font-mono">{u.path}</span>
                             </div>
