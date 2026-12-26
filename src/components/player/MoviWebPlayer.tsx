@@ -1746,17 +1746,6 @@ export function MoviWebPlayer({
                 </p>
               ) : null;
             })()}
-            {(year || contentRating) && (
-              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-white/75">
-                {year && <span className="font-medium">{year}</span>}
-                {year && contentRating && <span className="text-white/40">&bull;</span>}
-                {contentRating && (
-                  <span className="rounded border border-white/30 px-1.5 py-0.5 text-[10px] sm:text-xs font-semibold tracking-wide text-white/85">
-                    {contentRating}
-                  </span>
-                )}
-              </div>
-            )}
             {overview && (
               <p
                 className="hidden sm:block text-xs sm:text-sm text-white/70 line-clamp-3 max-w-lg leading-relaxed"
