@@ -1204,16 +1204,14 @@ export function MoviWebPlayer({
       const rect = container.getBoundingClientRect();
       const side: 'left' | 'right' = e.clientX - rect.left < rect.width / 2 ? 'left' : 'right';
 
-      // Press & hold -> 2x speed (mouse only; touch uses movi-player's native hold-to-2x)
-      if (e.pointerType !== 'touch') {
-        if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
-        holdTimerRef.current = window.setTimeout(() => {
-          const video = getVideo();
-          prevRateRef.current = Number(video?.playbackRate || (playerRef.current as any)?.playbackRate || 1);
-          setPlaybackSpeed(2);
-          setIsSpeed2x(true);
-        }, 320);
-      }
+      // Press & hold -> 2x speed (unified OSD.speed toast on both phone & PC)
+      if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = window.setTimeout(() => {
+        const video = getVideo();
+        prevRateRef.current = Number(video?.playbackRate || (playerRef.current as any)?.playbackRate || 1);
+        setPlaybackSpeed(2);
+        setIsSpeed2x(true);
+      }, 320);
 
       // Double-tap left/right -> -10s / +10s (cancel pending single-tap so it NEVER pauses/plays)
       const now = Date.now();
