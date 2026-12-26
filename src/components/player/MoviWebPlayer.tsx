@@ -1172,14 +1172,14 @@ export function MoviWebPlayer({
           setPlaybackSpeed(prevRateRef.current || 1);
           setIsSpeed2x(false);
         } else {
-          // Short tap Spacebar -> toggle play/pause cleanly
+          // Short tap Spacebar -> click movi-player's native play/pause button
           const el = playerRef.current as any;
-          const video = el?.shadowRoot?.querySelector?.('video') as HTMLVideoElement | null;
-          if (typeof el?.togglePlay === 'function') {
-            el.togglePlay();
-          } else if (video) {
-            if (video.paused) video.play().catch(() => {});
-            else video.pause();
+          const playBtn = el?.shadowRoot?.querySelector?.('.movi-play-pause') as HTMLElement | null;
+          if (playBtn) {
+            playBtn.click();
+          } else if (typeof el?.play === 'function' && typeof el?.pause === 'function') {
+            if (el.paused) el.play();
+            else el.pause();
           }
         }
       }
@@ -1247,12 +1247,12 @@ export function MoviWebPlayer({
       singleTapTimerRef.current = window.setTimeout(() => {
         singleTapTimerRef.current = null;
         const el = playerRef.current as any;
-        const video = el?.shadowRoot?.querySelector?.('video') as HTMLVideoElement | null;
-        if (typeof el?.togglePlay === 'function') {
-          el.togglePlay();
-        } else if (video) {
-          if (video.paused) video.play().catch(() => {});
-          else video.pause();
+        const playBtn = el?.shadowRoot?.querySelector?.('.movi-play-pause') as HTMLElement | null;
+        if (playBtn) {
+          playBtn.click();
+        } else if (typeof el?.play === 'function' && typeof el?.pause === 'function') {
+          if (el.paused) el.play();
+          else el.pause();
         }
       }, 240);
     };
