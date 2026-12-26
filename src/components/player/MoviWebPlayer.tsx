@@ -570,7 +570,8 @@ export function MoviWebPlayer({
         }
         .movi-quality-item[data-src="__auto__"],
         .movi-quality-item[data-track-id="-1"],
-        .movi-gear-btn {
+        .movi-gear-btn,
+        .movi-hold-speed {
           display: none !important;
         }
         [data-sf-episodes-btn="true"] {
@@ -1084,10 +1085,6 @@ export function MoviWebPlayer({
         if (typeof el.player?.setPlaybackRate === 'function') el.player.setPlaybackRate(rate);
         else if (typeof el.setPlaybackRate === 'function') el.setPlaybackRate(rate);
         else el.playbackRate = rate;
-      } catch {}
-      try {
-        const badge = el.shadowRoot?.querySelector?.('.movi-hold-speed') as HTMLElement | null;
-        if (badge) badge.style.display = rate === 2 ? 'flex' : 'none';
       } catch {}
     };
 
