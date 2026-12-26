@@ -144,6 +144,8 @@ export function MoviWebPlayer({
   const lastTapRef = useRef<{ time: number; side: 'left' | 'right' } | null>(null);
   const holdTimerRef = useRef<number | null>(null);
   const prevRateRef = useRef<number>(1);
+  const suppressClickUntilRef = useRef<number>(0);
+  const wasSpaceHoldRef = useRef<boolean>(false);
   const [logoPath, setLogoPath] = useState<string | null>(null);
   const [actualHeight, setActualHeight] = useState<number>(0);
   const [showControls, setShowControls] = useState(true);
@@ -1141,13 +1143,13 @@ export function MoviWebPlayer({
         e.preventDefault();
         flashSeek(-10, 'left');
       } else if (e.code === 'Space') {
-        if (e.repeat) {
-          e.preventDefault();
-          e.stopPropagation();
-          return;
-        }
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.repeat) return;
+        wasSpaceHoldRef.current = false;
         if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
         holdTimerRef.current = window.setTimeout(() => {
+          wasSpaceHoldRef.current = true;
           const video = getVideo();
           prevRateRef.current = Number(video?.playbackRate || (playerRef.current as any)?.playbackRate || 1);
           setPlaybackSpeed(2);
@@ -1158,11 +1160,27 @@ export function MoviWebPlayer({
 
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') {
-        if (isSpeed2x) {
-          e.preventDefault();
-          e.stopPropagation();
+        e.preventDefault();
+        e.stopPropagation();
+        if (holdTimerRef.current) {
+          window.clearTimeout(holdTimerRef.current);
+          holdTimerRef.current = null;
         }
-        endHold();
+        if (wasSpaceHoldRef.current) {
+          wasSpaceHoldRef.current = false;
+          setPlaybackSpeed(prevRateRef.current || 1);
+          setIsSpeed2x(false);
+        } else {
+          // Short tap Spacebar -> toggle play/pause cleanly
+          const el = playerRef.current as any;
+          const video = el?.shadowRoot?.querySelector?.('video') as HTMLVideoElement | null;
+          if (typeof el?.togglePlay === 'function') {
+            el.togglePlay();
+          } else if (video) {
+            if (video.paused) video.play().catch(() => {});
+            else video.pause();
+          }
+        }
       }
     };
 
@@ -1189,7 +1207,7 @@ export function MoviWebPlayer({
         setIsSpeed2x(true);
       }, 320);
 
-      // Double-tap left/right -> -10s / +10s
+      // Double-tap left/right -> -10s / +10s (suppress click so it never pauses/plays)
       const now = Date.now();
       if (lastTapRef.current && now - lastTapRef.current.time < 280 && lastTapRef.current.side === side) {
         if (holdTimerRef.current) {
@@ -1197,9 +1215,19 @@ export function MoviWebPlayer({
           holdTimerRef.current = null;
         }
         lastTapRef.current = null;
+        suppressClickUntilRef.current = now + 450;
+        e.preventDefault();
+        e.stopPropagation();
         flashSeek(side === 'right' ? 10 : -10, side);
       } else {
         lastTapRef.current = { time: now, side };
+      }
+    };
+
+    const onClickCapture = (e: MouseEvent) => {
+      if (Date.now() < suppressClickUntilRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
       }
     };
 
@@ -1223,6 +1251,7 @@ export function MoviWebPlayer({
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('keyup', onKeyUp, true);
     container?.addEventListener('dblclick', blockDblClick, true);
+    container?.addEventListener('click', onClickCapture, true);
     container?.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointerup', endHold);
     window.addEventListener('pointercancel', endHold);
@@ -1230,6 +1259,7 @@ export function MoviWebPlayer({
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp, true);
       container?.removeEventListener('dblclick', blockDblClick, true);
+      container?.removeEventListener('click', onClickCapture, true);
       container?.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', endHold);
       window.removeEventListener('pointercancel', endHold);
