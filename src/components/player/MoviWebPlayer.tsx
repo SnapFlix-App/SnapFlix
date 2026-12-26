@@ -1764,11 +1764,11 @@ export function MoviWebPlayer({
       {/* Pause Screen Overlay (Exact NativeWebPlayer Style with smooth fade, 5s idle pause, responsive) */}
       {!loading && !error && (
         <div
-          className={`absolute inset-0 z-20 flex flex-col justify-center bg-gradient-to-r from-black/95 via-black/80 to-black/50 px-5 sm:px-14 pb-4 sm:pb-10 transition-opacity duration-700 ease-in-out ${
+          className={`absolute inset-0 z-20 flex flex-col justify-center bg-gradient-to-r from-black/95 via-black/80 to-black/50 px-5 sm:px-14 lg:px-20 xl:px-24 pb-4 sm:pb-10 transition-opacity duration-700 ease-in-out ${
             showPauseOverlay ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
           }`}
         >
-          <div className="max-w-xl space-y-2.5 sm:space-y-3.5">
+          <div className="max-w-xl lg:max-w-2xl space-y-2.5 sm:space-y-4 lg:space-y-5 xl:space-y-6">
             <p className="text-[10px] sm:text-xs font-semibold tracking-[0.2em] uppercase text-white/60">
               YOU&apos;RE WATCHING
             </p>
