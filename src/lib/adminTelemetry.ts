@@ -1,3 +1,7 @@
+import fs from "fs";
+
+const PERSIST_PATH = "/tmp/snapflix-web-telemetry.json";
+
 export interface ActiveSession {
   sessionId: string;
   userId: string | null;
@@ -29,12 +33,36 @@ const g = globalThis as unknown as {
 };
 
 if (!g.__snapflixAdminStore) {
+  let loaded: any = null;
+  try {
+    if (fs.existsSync(PERSIST_PATH)) {
+      loaded = JSON.parse(fs.readFileSync(PERSIST_PATH, "utf8"));
+    }
+  } catch {}
   g.__snapflixAdminStore = {
     startedAt: Date.now(),
-    sessions: new Map(),
-    pageHitEvents: [],
-    playbacks: [],
+    sessions: new Map(Array.isArray(loaded?.sessions) ? loaded.sessions : []),
+    pageHitEvents: Array.isArray(loaded?.pageHitEvents) ? loaded.pageHitEvents : [],
+    playbacks: Array.isArray(loaded?.playbacks) ? loaded.playbacks : [],
   };
+}
+
+let lastSavedAt = 0;
+function persistStore() {
+  const now = Date.now();
+  if (now - lastSavedAt < 5000) return;
+  lastSavedAt = now;
+  try {
+    const s = g.__snapflixAdminStore!;
+    fs.writeFileSync(
+      PERSIST_PATH,
+      JSON.stringify({
+        sessions: Array.from(s.sessions.entries()),
+        pageHitEvents: s.pageHitEvents,
+        playbacks: s.playbacks,
+      })
+    );
+  } catch {}
 }
 
 export const adminStore = g.__snapflixAdminStore;
@@ -134,9 +162,11 @@ export function recordPageVisit(
       adminStore.sessions.delete(k);
     }
   }
+  persistStore();
 }
 
 export function recordWebPlayback(event: Omit<WebPlaybackEvent, "timestamp">) {
   adminStore.playbacks.unshift({ ...event, timestamp: Date.now() });
   if (adminStore.playbacks.length > 50) adminStore.playbacks.pop();
+  persistStore();
 }
