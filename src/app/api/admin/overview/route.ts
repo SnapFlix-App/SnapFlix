@@ -4,7 +4,8 @@ import { requireAdminUser, isAdminEmail } from "@/lib/adminAuth";
 
 const GATEWAY_URL =
   process.env.SNAPFLIX_GATEWAY_URL ||
-  "http://127.0.0.1:4000";
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://api.snapflix.indevs.in";
 
 export async function GET() {
   const admin = await requireAdminUser();
