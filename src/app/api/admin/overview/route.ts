@@ -41,7 +41,9 @@ export async function GET() {
 
   let gatewayData: any = null;
   try {
+    const adminToken = process.env.ADMIN_TOKEN || process.env.GATEWAY_ADMIN_TOKEN;
     const res = await fetch(`${GATEWAY_URL.replace(/\/$/, "")}/api/admin/stats`, {
+      headers: adminToken ? { "x-admin-token": adminToken } : undefined,
       cache: "no-store",
       signal: AbortSignal.timeout(4000),
     });
