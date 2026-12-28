@@ -130,9 +130,9 @@ const NavSearch = () => {
               type="button"
               onClick={() => setIsOpen(true)}
               aria-label="Search titles, actors, genres"
-              className="sf-chip flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-full px-2.5 py-1.5 text-white/85 transition hover:bg-white/16 hover:text-white group"
+              className="sf-chip flex h-8 w-8 cursor-pointer items-center justify-center gap-2 rounded-full text-white/85 transition hover:bg-white/16 hover:text-white group md:h-auto md:w-auto md:px-2.5 md:py-1.5"
             >
-              <IoSearchOutline size={18} className="transition-transform duration-200 group-hover:scale-110" />
+              <IoSearchOutline size={16} className="transition-transform duration-200 group-hover:scale-110" />
               <span className="hidden text-xs font-medium text-white/70 md:inline">Search</span>
               <kbd className="hidden rounded border border-white/10 bg-black/40 px-1.5 py-0.5 text-[10px] font-semibold text-white/45 lg:inline">
                 Ctrl K

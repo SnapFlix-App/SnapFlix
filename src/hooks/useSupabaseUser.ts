@@ -25,6 +25,9 @@ const fetchUser = async (): Promise<AuthUserData | null> => {
   } = await supabase.auth.getUser();
 
   if (error) {
+    if (error.message === "Auth session missing!") {
+      return null;
+    }
     console.error("Error fetching user:", error.message);
 
     addToast({
@@ -37,17 +40,20 @@ const fetchUser = async (): Promise<AuthUserData | null> => {
   }
 
   if (user) {
-    const { data: username } = await supabase
+    const { data: profile } = await supabase
       .from("profiles")
-      .select("username")
+      .select("username, name, avatar_id, avatar_url")
       .eq("id", user.id)
       .single();
 
-    if (username) {
+    if (profile) {
       AuthUser = {
         ...user,
-        username: username.username,
-      };
+        username: profile.username,
+        name: profile.name ?? undefined,
+        avatar_id: profile.avatar_id ?? "red",
+        avatar_url: profile.avatar_url ?? undefined,
+      } as typeof AuthUser;
     }
   }
 

@@ -329,3 +329,27 @@
     display: none !important;
   }
 }
+
+/* Custom SnapFlix Red Scrollbar */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: #e50914 #050507;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #050507;
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #e50914, #b20710);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #ff1e29;
+}

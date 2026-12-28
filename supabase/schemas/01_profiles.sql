@@ -1,6 +1,9 @@
 create table public.profiles (
   id uuid not null primary key references auth.users(id) on delete cascade,
   username text not null unique,
+  name text,
+  avatar_id text not null default 'red',
+  avatar_url text,
   created_at timestamp with time zone default now()
 );
 

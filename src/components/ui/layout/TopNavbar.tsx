@@ -55,7 +55,11 @@ const TopNavbar = () => {
       {/* Left: Brand Logo */}
       <NavbarBrand className="grow-0 basis-auto shrink-0">
         {!isMediaRoute ? (
-          <BrandLogo size="sm" className="[&_svg]:h-7 sm:[&_svg]:h-8 md:[&_svg]:h-9" />
+          <img
+            src="/snapflix_navlogo.webp"
+            alt="SnapFlix"
+            className="h-6 w-auto object-contain sm:h-7 md:h-8"
+          />
         ) : (
           <BackButton href={tv ? "/?content=tv" : "/"} />
         )}
