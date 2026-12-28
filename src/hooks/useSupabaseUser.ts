@@ -40,11 +40,18 @@ const fetchUser = async (): Promise<AuthUserData | null> => {
   }
 
   if (user) {
-    const { data: profile } = await supabase
+    const { data: rawProfile } = await supabase
       .from("profiles")
       .select("username, name, avatar_id, avatar_url")
       .eq("id", user.id)
       .single();
+
+    const profile = rawProfile as unknown as {
+      username?: string;
+      name?: string | null;
+      avatar_id?: string | null;
+      avatar_url?: string | null;
+    } | null;
 
     if (profile) {
       AuthUser = {
@@ -53,7 +60,7 @@ const fetchUser = async (): Promise<AuthUserData | null> => {
         name: profile.name ?? undefined,
         avatar_id: profile.avatar_id ?? "red",
         avatar_url: profile.avatar_url ?? undefined,
-      } as typeof AuthUser;
+      } as unknown as typeof AuthUser;
     }
   }
 
