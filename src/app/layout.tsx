@@ -125,7 +125,7 @@ const organizationJsonLd = {
   sameAs: ["https://t.me/snapflixofficial"],
   contactPoint: {
     "@type": "ContactPoint",
-    email: "admin@ansarixfarhan.cloud",
+    email: "snapflix@ansarixfarhan.cloud",
     contactType: "customer support",
   },
 };

@@ -27,7 +27,7 @@ const HELP_LINKS = [
   { label: "Upcoming Movies", href: "/movies/upcoming" },
   { label: "Popular TV Shows", href: "/tv/popular" },
   { label: "Telegram Channel", href: "https://t.me/snapflixofficial", external: true },
-  { label: "Contact", href: "mailto:admin@ansarixfarhan.cloud", external: true },
+  { label: "Contact", href: "mailto:snapflix@ansarixfarhan.cloud", external: true },
 ];
 
 const Footer: React.FC = () => {

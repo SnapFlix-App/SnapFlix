@@ -78,26 +78,26 @@ const AboutPage: NextPage = () => {
             <p className="mt-1 text-xs text-zinc-400">
               Reach out at{" "}
               <a
-                href="mailto:admin@ansarixfarhan.cloud"
+                href="mailto:snapflix@ansarixfarhan.cloud"
                 className="font-medium text-white underline decoration-white/30 underline-offset-2 hover:decoration-white"
               >
-                admin@ansarixfarhan.cloud
+                snapflix@ansarixfarhan.cloud
               </a>{" "}
               for playback, account, or feedback help.
             </p>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-2.5 sm:flex-nowrap">
             <a
               href="https://t.me/snapflixofficial"
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-md border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/[0.12] md:text-sm"
+              className="whitespace-nowrap rounded-md border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/[0.12] md:text-sm"
             >
               Join Telegram
             </a>
             <a
-              href="mailto:admin@ansarixfarhan.cloud"
-              className="rounded-md bg-[#E50914] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(229,9,20,0.35)] transition hover:bg-[#B81D24] md:text-sm"
+              href="mailto:snapflix@ansarixfarhan.cloud"
+              className="whitespace-nowrap rounded-md bg-[#E50914] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(229,9,20,0.35)] transition hover:bg-[#B81D24] md:text-sm"
             >
               Contact support
             </a>
