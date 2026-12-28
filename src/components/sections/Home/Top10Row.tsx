@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Carousel from "@/components/ui/wrapper/Carousel";
 import { getTrendingMovies, getTrendingTvShows } from "@/actions/lists";
 import { getImageUrl, mutateMovieTitle, mutateTvShowTitle } from "@/utils/movies";
@@ -25,6 +26,8 @@ interface Top10RowProps {
 }
 
 const Top10Row: React.FC<Top10RowProps> = ({ contentType: propContentType }) => {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const { content: filterContent } = useDiscoverFilters();
   const currentContent = filterContent || propContentType || "movie";
   const isTv = currentContent === "tv";
@@ -43,6 +46,8 @@ const Top10Row: React.FC<Top10RowProps> = ({ contentType: propContentType }) => 
   });
 
   const top10 = (data?.results ?? []).slice(0, 10);
+
+  if (!mounted) return null;
 
   return (
     <section className="flex flex-col gap-2 min-h-[280px]">
@@ -80,7 +85,9 @@ const Top10Row: React.FC<Top10RowProps> = ({ contentType: propContentType }) => 
               const posterUrl = getImageUrl(item.poster_path);
               const href = isTv ? `/tv/${item.id}` : `/movie/${item.id}`;
 
-              return (
+              if (!mounted) return null;
+
+  return (
                 <div key={item.id} className="embla__slide flex min-w-fit items-center py-4 pr-4">
                   <Tooltip
                     isDisabled={mobile}
