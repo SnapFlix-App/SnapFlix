@@ -10,51 +10,59 @@ import { GENRE_HUBS, MOVIE_HUBS, TV_HUBS } from "@/lib/seo-hubs";
 
 export const revalidate = 86400;
 
-function toValidDate(input?: string | null, fallback?: Date): Date {
+const MIN_LASTMOD = new Date("2024-01-01T00:00:00.000Z");
+
+function toValidDate(input?: string | null, fallback?: Date): string {
+  const max = fallback ?? new Date(new Date().toISOString().slice(0, 10));
   if (input) {
     const parsed = new Date(input);
-    if (!Number.isNaN(parsed.getTime())) return parsed;
+    if (!Number.isNaN(parsed.getTime())) {
+      if (parsed.getTime() > max.getTime()) return max.toISOString().slice(0, 10);
+      if (parsed.getTime() < MIN_LASTMOD.getTime()) return MIN_LASTMOD.toISOString().slice(0, 10);
+      return parsed.toISOString().slice(0, 10);
+    }
   }
-  return fallback ?? new Date(new Date().toISOString().slice(0, 10));
+  return max.toISOString().slice(0, 10);
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const today = new Date(new Date().toISOString().slice(0, 10));
+  const todayStr = today.toISOString().slice(0, 10);
 
   const entries: MetadataRoute.Sitemap = [
     {
       url: SITE_URL,
-      lastModified: today,
+      lastModified: todayStr,
       changeFrequency: "daily",
       priority: 1.0,
     },
     {
       url: `${SITE_URL}/discover`,
-      lastModified: today,
+      lastModified: todayStr,
       changeFrequency: "daily",
       priority: 0.9,
     },
     {
       url: `${SITE_URL}/about`,
-      lastModified: today,
+      lastModified: todayStr,
       changeFrequency: "monthly",
       priority: 0.5,
     },
     ...MOVIE_HUBS.map((hub) => ({
       url: `${SITE_URL}${hub.path}`,
-      lastModified: today,
+      lastModified: todayStr,
       changeFrequency: "daily" as const,
       priority: 0.9,
     })),
     ...TV_HUBS.map((hub) => ({
       url: `${SITE_URL}${hub.path}`,
-      lastModified: today,
+      lastModified: todayStr,
       changeFrequency: "daily" as const,
       priority: 0.9,
     })),
     ...GENRE_HUBS.map((hub) => ({
       url: `${SITE_URL}${hub.path}`,
-      lastModified: today,
+      lastModified: todayStr,
       changeFrequency: "weekly" as const,
       priority: 0.8,
     })),
