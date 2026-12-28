@@ -127,6 +127,7 @@ INCIDENT ID: #YOUR_EGO_HAS_BEEN_CRUSHED | PROTOCOL: ZERO_CHILL`}
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
       <div className="flex flex-col">
+        <h1 className="sr-only">SnapFlix — Discover Movies, TV Shows &amp; Anime</h1>
         <NetflixHeroBillboard contentType={contentType} />
 
         <div className="relative z-10 flex flex-col gap-8 md:gap-11">

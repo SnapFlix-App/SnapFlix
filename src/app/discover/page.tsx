@@ -30,6 +30,7 @@ const DiscoverPage: NextPage = () => {
       }
     >
       <div className="flex flex-col">
+        <h1 className="sr-only">New &amp; Popular Movies &amp; TV Shows</h1>
         <DiscoverListGroup />
         <Footer />
       </div>

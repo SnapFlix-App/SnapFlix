@@ -175,19 +175,21 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         >
           Skip to content
         </a>
-        <Suspense>
-          <NuqsAdapter>
-            <Providers>
+        <NuqsAdapter>
+          <Providers>
+            <Suspense fallback={null}>
               <TopNavbar />
-              <Sidebar>
-                <main id="main" className="w-full min-h-screen overflow-x-hidden scroll-mt-20">
-                  {children}
-                </main>
-              </Sidebar>
+            </Suspense>
+            <Sidebar>
+              <main id="main" className="w-full min-h-screen overflow-x-hidden scroll-mt-20">
+                {children}
+              </main>
+            </Sidebar>
+            <Suspense fallback={null}>
               <BottomNavbar />
-            </Providers>
-          </NuqsAdapter>
-        </Suspense>
+            </Suspense>
+          </Providers>
+        </NuqsAdapter>
       </body>
     </html>
   );

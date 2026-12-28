@@ -1,12 +1,11 @@
 "use client";
 
-import { PropsWithChildren, Suspense } from "react";
+import { PropsWithChildren } from "react";
 import { HeroUIProvider, ToastProvider } from "@heroui/react";
 import { ThemeProvider as NextThemesProvider } from "next-themes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppProgressProvider as ProgressProvider } from "@bprogress/next";
-import { NuqsAdapter } from "nuqs/adapters/next/app";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -22,10 +21,6 @@ export const queryClient = new QueryClient({
 
 export default function Providers({ children }: PropsWithChildren) {
   const { push } = useRouter();
-  const pathName = usePathname();
-  const searchParams = useSearchParams();
-  const content = searchParams.get("content");
-  const tv = pathName.includes("/tv/") || content === "tv";
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -45,15 +40,9 @@ export default function Providers({ children }: PropsWithChildren) {
           }}
         />
         <NextThemesProvider attribute="class" defaultTheme="dark" enableSystem>
-          {/* https://github.com/vercel/next.js/discussions/61654#discussioncomment-8480088 */}
-          <Suspense>
-            <ProgressProvider
-              options={{ showSpinner: false }}
-              color="#E50914"
-            >
-              {children}
-            </ProgressProvider>
-          </Suspense>
+          <ProgressProvider options={{ showSpinner: false }} color="#E50914">
+            {children}
+          </ProgressProvider>
         </NextThemesProvider>
       </HeroUIProvider>
     </QueryClientProvider>
