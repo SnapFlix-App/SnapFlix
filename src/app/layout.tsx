@@ -13,16 +13,36 @@ import { cn } from "@/utils/helpers";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { Suspense } from "react";
 import Script from "next/script";
+import { DEFAULT_OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/seo";
+import JsonLd from "@/components/seo/JsonLd";
 
 const GOOGLE_VERIFICATION =
   process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || "atlIepm5DvSugRHSudy3EebPGch2CztkA_0MghNMTHY";
 const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || "G-5E6KQ2LRZ3";
 
 export const metadata: Metadata = {
-  title: siteConfig.name,
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: `${SITE_NAME} — Discover Movies, TV Shows & Anime`,
+    template: `%s | ${SITE_NAME}`,
+  },
   applicationName: siteConfig.name,
-  description: siteConfig.description,
+  description: SITE_DESCRIPTION,
   manifest: "/manifest.json",
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
   verification: {
     google: GOOGLE_VERIFICATION,
     other: {
@@ -42,21 +62,31 @@ export const metadata: Metadata = {
     ],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: {
-      default: siteConfig.name,
-      template: siteConfig.name,
+      default: `${SITE_NAME} — Discover Movies, TV Shows & Anime`,
+      template: `%s | ${SITE_NAME}`,
     },
-    description: siteConfig.description,
+    description: SITE_DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE],
   },
   openGraph: {
     type: "website",
+    url: SITE_URL,
     siteName: siteConfig.name,
     title: {
-      default: siteConfig.name,
-      template: siteConfig.name,
+      default: `${SITE_NAME} — Discover Movies, TV Shows & Anime`,
+      template: `%s | ${SITE_NAME}`,
     },
-    description: siteConfig.description,
+    description: SITE_DESCRIPTION,
+    images: [
+      {
+        url: DEFAULT_OG_IMAGE,
+        width: 836,
+        height: 836,
+        alt: `${SITE_NAME} — Movies, TV Shows & Anime`,
+      },
+    ],
   },
   formatDetection: {
     telephone: false,
@@ -70,13 +100,44 @@ export const viewport: Viewport = {
   ],
 };
 
+const websiteJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: SITE_NAME,
+  url: SITE_URL,
+  description: SITE_DESCRIPTION,
+  potentialAction: {
+    "@type": "SearchAction",
+    target: {
+      "@type": "EntryPoint",
+      urlTemplate: `${SITE_URL}/search?q={search_term_string}`,
+    },
+    "query-input": "required name=search_term_string",
+  },
+};
+
+const organizationJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  name: SITE_NAME,
+  url: SITE_URL,
+  logo: DEFAULT_OG_IMAGE,
+  sameAs: ["https://t.me/snapflixofficial"],
+  contactPoint: {
+    "@type": "ContactPoint",
+    email: "admin@ansarixfarhan.cloud",
+    contactType: "customer support",
+  },
+};
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html suppressHydrationWarning lang="en" className="dark" style={{ colorScheme: "dark" }}>
       <head>
-        <meta name="monetag" content="ca7b1d5fb5fd6b294dcc48eab1575a54" />
+        <link rel="preconnect" href="https://image.tmdb.org" crossOrigin="anonymous" />
+        <JsonLd data={websiteJsonLd} />
+        <JsonLd data={organizationJsonLd} />
       </head>
-      <link rel="preconnect" href="https://image.tmdb.org" crossOrigin="anonymous" />
       <body
         suppressHydrationWarning
         className={cn(

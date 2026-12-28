@@ -1,19 +1,25 @@
-import { MetadataRoute } from 'next';
+import { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/seo";
 
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
-        userAgent: '*',
-        allow: '/',
+        userAgent: "*",
+        allow: "/",
         disallow: [
-          '/api/',
-          '/auth/reset-password',
-          '/cdn-cgi/',
+          "/api/",
+          "/admin",
+          "/auth/",
+          "/library",
+          "/embed/",
+          "/test-movi",
+          "/cdn-cgi/",
+          "/*/player",
         ],
       },
     ],
-    sitemap: 'https://snapflix.indevs.in/sitemap.xml',
+    sitemap: `${SITE_URL}/sitemap.xml`,
+    host: SITE_URL,
   };
 }
-

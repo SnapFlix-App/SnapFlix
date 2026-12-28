@@ -1,104 +1,174 @@
-"use client";
-
+import type { Metadata } from "next";
+import { cache } from "react";
+import { notFound, permanentRedirect } from "next/navigation";
 import { getTvDetails } from "@/actions/catalog";
-import { tmdb } from "@/api/tmdb";
-import { Params } from "@/types";
-import { siteConfig } from "@/config/site";
-import { mutateTvShowTitle } from "@/utils/movies";
-import { Skeleton } from "@heroui/react";
-import { useDocumentTitle, useScrollIntoView } from "@mantine/hooks";
-import { useQuery } from "@tanstack/react-query";
-import { notFound } from "next/navigation";
-import { Suspense, use } from "react";
-import dynamic from "next/dynamic";
-import { NextPage } from "next";
-import Footer from "@/components/ui/layout/Footer";
+import JsonLd from "@/components/seo/JsonLd";
+import {
+  DEFAULT_OG_IMAGE,
+  SITE_NAME,
+  absoluteUrl,
+  buildBreadcrumbJsonLd,
+  parseIdFromSlug,
+  personPath,
+  tmdbImageUrl,
+  truncateDescription,
+  tvPath,
+} from "@/lib/seo";
+import TvDetailClient from "./TvDetailClient";
 
-import { findBestEpisodeGroup, getSeasonGroupIdToSplit } from "@/utils/seasonResolver";
+const loadTv = cache(async (id: number) => getTvDetails(id));
 
-const PhotosSection = dynamic(() => import("@/components/ui/other/PhotosSection"));
-const TvShowRelatedSection = dynamic(() => import("@/components/sections/TV/Details/Related"));
-const TvShowCastsSection = dynamic(() => import("@/components/sections/TV/Details/Casts"));
-const DetailHeroBillboard = dynamic(() => import("@/components/sections/Detail/DetailHeroBillboard"));
-const TvShowsSeasonsSelection = dynamic(() => import("@/components/sections/TV/Details/Seasons"));
-const SeriesFacts = dynamic(() => import("@/components/sections/TV/Details/Facts"));
+interface PageProps {
+  params: Promise<{ id: string }>;
+}
 
-const TVShowDetailPage: NextPage<Params<{ id: number }>> = ({ params }) => {
-  const { id } = use(params);
-  const { scrollIntoView, targetRef } = useScrollIntoView<HTMLDivElement>({
-    duration: 500,
-  });
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { id: rawId } = await params;
+  const id = parseIdFromSlug(rawId);
+  if (!id) return { title: "TV Show Not Found" };
 
-  const { data: result, isPending } = useQuery({
-    queryFn: async () => {
-      const serverResult = await getTvDetails(Number(id));
-      if ("data" in serverResult || serverResult.error === "not-found") return serverResult;
-      try {
-        const res = await tmdb.tvShows.details(Number(id), [
-          "images",
-          "videos",
-          "credits",
-          "keywords",
-          "recommendations",
-          "similar",
-          "reviews",
-          "watch/providers",
-          "episode_groups" as any,
-        ]);
-        if (res?.id) return { data: res };
-      } catch (err) {
-        console.warn("TMDB series details failed", err);
-      }
-      return serverResult;
+  const result = await loadTv(id);
+  if (!("data" in result) || !result.data) {
+    return {
+      title: `TV Show #${id}`,
+      alternates: { canonical: absoluteUrl(`/tv/${id}`) },
+    };
+  }
+
+  const tv = result.data;
+  const name = tv.name || tv.original_name || `TV Show #${id}`;
+  const year = tv.first_air_date ? new Date(tv.first_air_date).getFullYear() : undefined;
+  const seasons = tv.number_of_seasons ? `${tv.number_of_seasons} Seasons` : "";
+  const genres = Array.isArray(tv.genres)
+    ? tv.genres
+        .slice(0, 3)
+        .map((g: { name?: string }) => g.name)
+        .filter(Boolean)
+        .join(", ")
+    : "";
+  const rating =
+    typeof tv.vote_average === "number" && tv.vote_average > 0
+      ? `${tv.vote_average.toFixed(1)}/10`
+      : "";
+  const metaTitle = year
+    ? `${name} (${year}) — Seasons, Episodes, Cast & Rating`
+    : `${name} — Seasons, Episodes, Cast & Rating`;
+  const prefix = [seasons, genres, rating].filter(Boolean).join(" • ");
+  const description = truncateDescription(
+    prefix ? `${prefix}. ${tv.overview || ""}` : tv.overview,
+    155,
+  );
+  const canonical = absoluteUrl(tvPath(id, name));
+  const ogImage =
+    tmdbImageUrl(tv.backdrop_path, "w1280") ||
+    tmdbImageUrl(tv.poster_path, "w780") ||
+    DEFAULT_OG_IMAGE;
+
+  return {
+    title: metaTitle,
+    description,
+    alternates: {
+      canonical,
     },
-    queryKey: ["tv-show-detail", id],
-  });
-  const tv = result && "data" in result ? result.data : null;
+    openGraph: {
+      type: "video.tv_show",
+      url: canonical,
+      siteName: SITE_NAME,
+      title: `${metaTitle} | ${SITE_NAME}`,
+      description,
+      images: [
+        {
+          url: ogImage,
+          width: 1280,
+          height: 720,
+          alt: `${name}${year ? ` (${year})` : ""} backdrop`,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${metaTitle} | ${SITE_NAME}`,
+      description,
+      images: [ogImage],
+    },
+  };
+}
 
-  useDocumentTitle(tv ? `${mutateTvShowTitle(tv)} | ${siteConfig.name}` : siteConfig.name);
+export default async function TvDetailPage({ params }: PageProps) {
+  const { id: rawId } = await params;
+  const id = parseIdFromSlug(rawId);
+  if (!id) notFound();
 
-  if (isPending) {
-    return (
-      <div className="relative h-[62dvh] min-h-[420px] w-full overflow-hidden bg-[#0c0c0e] sm:h-[70dvh] lg:h-[78dvh]">
-        <Skeleton className="size-full rounded-none opacity-20" />
-      </div>
-    );
+  const result = await loadTv(id);
+  if ("error" in result && result.error === "not-found") notFound();
+
+  const tv = "data" in result ? result.data : undefined;
+  const canonicalPath = tv ? tvPath(id, tv.name || tv.original_name) : null;
+  if (canonicalPath && rawId !== canonicalPath.replace(/^\/tv\//, "")) {
+    permanentRedirect(canonicalPath);
   }
 
-  if (result && "error" in result && result.error === "not-found") notFound();
-  if (!tv) {
-    return (
-      <p className="px-6 py-24 text-center text-sm text-white/70">
-        This series could not be loaded from TMDB.
-      </p>
-    );
-  }
-
-  const splitGroupId = getSeasonGroupIdToSplit(tv);
-  const bestGroup = splitGroupId ? findBestEpisodeGroup(tv.episode_groups) : null;
-  // If group has specials, seasons count is group_count - 1
-  const overrideSeasonCount = bestGroup ? Math.max(1, bestGroup.group_count - 1) : undefined;
+  const structuredData = tv ? buildTvJsonLd(id, tv) : null;
 
   return (
-    <div className="flex w-full flex-col overflow-x-hidden">
-      <Suspense fallback={<Skeleton className="h-[62dvh] w-full rounded-none opacity-20" />}>
-        <DetailHeroBillboard
-          media={tv}
-          type="tv"
-          onViewEpisodesClick={() => scrollIntoView({ alignment: "start" })}
-        />
-
-        <div className="relative z-10 flex flex-col gap-8 pt-2 pb-16 md:gap-11">
-          <SeriesFacts show={tv} overrideSeasonCount={overrideSeasonCount} />
-          <TvShowsSeasonsSelection ref={targetRef} id={Number(id)} seasons={tv.seasons || []} tvShow={tv} />
-          <TvShowCastsSection casts={tv.credits?.cast || []} />
-          <PhotosSection images={tv.images?.backdrops || []} type="tv" heading="row" />
-          <TvShowRelatedSection tv={tv} />
-        </div>
-      </Suspense>
-      <Footer />
-    </div>
+    <>
+      {structuredData ? <JsonLd data={structuredData} /> : null}
+      <TvDetailClient id={id} initialData={tv} />
+    </>
   );
-};
+}
 
-export default TVShowDetailPage;
+function buildTvJsonLd(id: number, tv: any) {
+  const name = tv.name || tv.original_name || `TV Show #${id}`;
+  const url = absoluteUrl(tvPath(id, name));
+  const image =
+    tmdbImageUrl(tv.poster_path, "w780") ||
+    tmdbImageUrl(tv.backdrop_path, "w1280") ||
+    DEFAULT_OG_IMAGE;
+
+  const actors = Array.isArray(tv.credits?.cast)
+    ? tv.credits.cast.slice(0, 10).map((a: any) => ({
+        "@type": "Person",
+        name: a.name,
+        url: absoluteUrl(personPath(a.id, a.name)),
+      }))
+    : [];
+
+  const tvSchema: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "TVSeries",
+    name,
+    url,
+    description: truncateDescription(tv.overview, 300),
+    image,
+    ...(tv.first_air_date ? { startDate: tv.first_air_date } : {}),
+    ...(tv.number_of_seasons ? { numberOfSeasons: tv.number_of_seasons } : {}),
+    ...(tv.number_of_episodes ? { numberOfEpisodes: tv.number_of_episodes } : {}),
+    ...(Array.isArray(tv.genres) && tv.genres.length > 0
+      ? { genre: tv.genres.map((g: any) => g.name).filter(Boolean) }
+      : {}),
+    ...(actors.length > 0 ? { actor: actors } : {}),
+    ...(typeof tv.vote_average === "number" &&
+    tv.vote_average > 0 &&
+    typeof tv.vote_count === "number" &&
+    tv.vote_count > 0
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: Number(tv.vote_average.toFixed(1)),
+            bestRating: 10,
+            worstRating: 1,
+            ratingCount: tv.vote_count,
+          },
+        }
+      : {}),
+  };
+
+  const breadcrumbs = buildBreadcrumbJsonLd([
+    { name: "Home", url: "/" },
+    { name: "TV Shows", url: "/discover?contentType=tv" },
+    { name, url: tvPath(id, name) },
+  ]);
+
+  return [tvSchema, breadcrumbs];
+}

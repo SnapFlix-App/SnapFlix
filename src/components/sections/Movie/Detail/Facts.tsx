@@ -1,4 +1,5 @@
 import DetailFacts, { languageLabel } from "@/components/sections/Detail/DetailFacts";
+import { personPath } from "@/lib/seo";
 import Link from "next/link";
 
 interface CrewMember {
@@ -23,7 +24,7 @@ const PersonLink: React.FC<{ id?: number; name?: string }> = ({ id, name }) => {
   if (!name) return null;
   if (!id) return <>{name}</>;
   return (
-    <Link href={`/person/${id}`} className="transition hover:text-white hover:underline">
+    <Link href={personPath(id, name)} className="transition hover:text-white hover:underline">
       {name}
     </Link>
   );

@@ -14,6 +14,7 @@ import {
 } from "@/schemas/auth";
 import { z } from "zod";
 import { ActionResponse } from "@/types";
+import { SITE_URL } from "@/lib/seo";
 
 /**
  * A generic type for our authentication actions.
@@ -101,15 +102,20 @@ const signUpAction: AuthAction<RegisterFormInput> = async (data, supabase) => {
     return { success: false, message: "Username already taken." };
   }
 
-  // Create user directly using admin API (bypasses Supabase SMTP rate limits and auto-confirms user)
-  const { data: authData, error: signUpError } = await supabase.auth.admin.createUser({
+  // Sign up via regular Auth client so Supabase sends the confirmation email via Custom SMTP
+  const publicSupabase = await createClient(false);
+  const { data: authData, error: signUpError } = await publicSupabase.auth.signUp({
     email: data.email,
     password: data.password,
-    email_confirm: true,
+    options: {
+      emailRedirectTo: `${SITE_URL}/api/auth/confirm`,
+      data: { username: data.username },
+      ...(data.captchaToken ? { captchaToken: data.captchaToken } : {}),
+    },
   });
 
   if (signUpError) {
-    if (signUpError.message?.toLowerCase().includes("already been registered")) {
+    if (signUpError.message?.toLowerCase().includes("already")) {
       return {
         success: false,
         message: "An account with this email already exists. Please sign in instead.",
@@ -137,7 +143,7 @@ const signUpAction: AuthAction<RegisterFormInput> = async (data, supabase) => {
 
   return {
     success: true,
-    message: "Sign up successful! You can now sign in with your credentials.",
+    message: `Verification email sent to ${data.email}. Please check your inbox (or spam) to verify your account.`,
   };
 };
 
@@ -145,16 +151,16 @@ const sendResetPasswordEmailAction: AuthAction<ForgotPasswordFormInput> = async 
   data,
   supabase,
 ) => {
-  const { error } = await supabase.auth.resetPasswordForEmail(
-    data.email,
-    data.captchaToken ? { captchaToken: data.captchaToken } : undefined,
-  );
+  const { error } = await supabase.auth.resetPasswordForEmail(data.email, {
+    redirectTo: `${SITE_URL}/api/auth/confirm?next=/auth/reset-password`,
+    ...(data.captchaToken ? { captchaToken: data.captchaToken } : {}),
+  });
 
   if (error) return { success: false, message: error.message };
 
   return {
     success: true,
-    message: `We have sent an email to ${data.email}. Check spam folder if you don't see it.`,
+    message: `We have sent a password reset email to ${data.email}. Check your spam folder if you don't see it.`,
   };
 };
 

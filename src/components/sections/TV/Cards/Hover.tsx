@@ -3,6 +3,7 @@ import Genres from "@/components/ui/other/Genres";
 import { cn, isEmpty } from "@/utils/helpers";
 import { Calendar, List, Play, Season } from "@/utils/icons";
 import { getImageUrl, mutateTvShowTitle } from "@/utils/movies";
+import { tvPath } from "@/lib/seo";
 import { Button, Image, Link, Spinner } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
 import Rating from "../../../ui/other/Rating";
@@ -126,7 +127,7 @@ const TvShowHoverCard: React.FC<{ id: number; fullWidth?: boolean }> = ({ id, fu
         <div className="flex w-full justify-between gap-2 py-1">
           <Button
             as={Link}
-            href={`/tv/${tv.id}`}
+            href={tvPath(tv.id, title)}
             fullWidth
             color="primary"
             variant="shadow"

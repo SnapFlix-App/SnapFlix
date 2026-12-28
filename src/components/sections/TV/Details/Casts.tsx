@@ -2,6 +2,7 @@
 
 import { Cast } from "tmdb-ts";
 import { getImageUrl } from "@/utils/movies";
+import { personPath } from "@/lib/seo";
 import Carousel from "@/components/ui/wrapper/Carousel";
 import RowHeader from "@/components/ui/other/RowHeader";
 import Link from "next/link";
@@ -19,7 +20,7 @@ const TvShowCastsSection: React.FC<{ casts: Cast[] }> = ({ casts }) => {
             return (
               <Link
                 key={cast.id || cast.name}
-                href={cast.id ? `/person/${cast.id}` : "#"}
+                href={cast.id ? personPath(cast.id, cast.name) : "#"}
                 className="group w-[6.75rem] shrink-0 overflow-hidden px-1 py-2 sm:w-32"
               >
                 {avatar ? (

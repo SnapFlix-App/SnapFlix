@@ -4,6 +4,7 @@ import { searchTitles } from "@/actions/lists";
 import { CatalogSuggestionItem } from "@/types";
 import { cn } from "@/utils/helpers";
 import { getImageUrl } from "@/utils/movies";
+import { moviePath, tvPath } from "@/lib/seo";
 import { useClickOutside, useDebouncedValue } from "@mantine/hooks";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
@@ -315,7 +316,7 @@ interface FloatingListItemProps {
 
 const FloatingListItem: React.FC<FloatingListItemProps> = ({ item, onClose }) => {
   const isTv = item.media_type === "tv";
-  const detailHref = isTv ? `/tv/${item.id}` : `/movie/${item.id}`;
+  const detailHref = isTv ? tvPath(item.id, item.title) : moviePath(item.id, item.title);
   const playHref = isTv ? `/watch/tv/${item.id}/1/1` : `/watch/movie/${item.id}`;
   const posterUrl = item.poster_path
     ? getImageUrl(item.poster_path, "poster")

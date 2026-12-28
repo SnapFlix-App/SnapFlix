@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Carousel from "@/components/ui/wrapper/Carousel";
 import { getTrendingMovies, getTrendingTvShows } from "@/actions/lists";
 import { getImageUrl, mutateMovieTitle, mutateTvShowTitle } from "@/utils/movies";
+import { moviePath, tvPath } from "@/lib/seo";
 import { Movie, TV } from "tmdb-ts/dist/types";
 import { BebasNeue } from "@/utils/fonts";
 import { cn } from "@/utils/helpers";
@@ -83,7 +84,7 @@ const Top10Row: React.FC<Top10RowProps> = ({ contentType: propContentType }) => 
               const rank = index + 1;
               const title = isTv ? mutateTvShowTitle(item as any) : mutateMovieTitle(item as any);
               const posterUrl = getImageUrl(item.poster_path);
-              const href = isTv ? `/tv/${item.id}` : `/movie/${item.id}`;
+              const href = isTv ? tvPath(item.id, title) : moviePath(item.id, title);
 
               if (!mounted) return null;
 

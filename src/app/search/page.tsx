@@ -4,12 +4,14 @@ import { Suspense } from "react";
 
 import Footer from "@/components/ui/layout/Footer";
 import PopcornTvLoader from "@/components/ui/other/PopcornTvLoader";
-import { siteConfig } from "@/config/site";
+import { NOINDEX_ROBOTS, SITE_NAME } from "@/lib/seo";
 
 const SearchList = dynamic(() => import("@/components/sections/Search/List"));
 
 export const metadata: Metadata = {
-  title: `Search | ${siteConfig.name}`,
+  title: "Search",
+  description: `Search movies, TV shows, anime, and actors on ${SITE_NAME}.`,
+  robots: NOINDEX_ROBOTS,
 };
 
 const SearchPage: NextPage = () => {

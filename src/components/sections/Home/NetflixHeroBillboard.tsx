@@ -10,6 +10,7 @@ import { CatalogListResponse, ContentType } from "@/types";
 import { SavedMovieDetails } from "@/types/movie";
 import { unwrapCatalog } from "@/utils/catalog";
 import { getImageUrl, mutateMovieTitle, mutateTvShowTitle } from "@/utils/movies";
+import { moviePath, tvPath } from "@/lib/seo";
 import { Skeleton } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
 import useEmblaCarousel from "embla-carousel-react";
@@ -280,7 +281,7 @@ const NetflixHeroBillboard: React.FC<NetflixHeroBillboardProps> = ({ contentType
 
             const releaseDate = item.release_date || item.first_air_date;
             const releaseYear = releaseDate ? new Date(releaseDate).getFullYear() : 2025;
-            const detailHref = isTv ? `/tv/${item.id}` : `/movie/${item.id}`;
+            const detailHref = isTv ? tvPath(item.id, title) : moviePath(item.id, title);
             const playHref = isTv ? `/watch/tv/${item.id}/1/1` : `/watch/movie/${item.id}`;
 
             const voteAverage = item.vote_average || 8.2;

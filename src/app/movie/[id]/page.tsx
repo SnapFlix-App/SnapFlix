@@ -1,95 +1,205 @@
-"use client";
-
-import { Suspense, use } from "react";
-import { Spinner } from "@heroui/spinner";
-import { useQuery } from "@tanstack/react-query";
+import type { Metadata } from "next";
+import { cache } from "react";
+import { notFound, permanentRedirect } from "next/navigation";
 import { getMovieDetails } from "@/actions/catalog";
-import { tmdb } from "@/api/tmdb";
-import { Cast } from "tmdb-ts/dist/types/credits";
-import { notFound } from "next/navigation";
-import { Image } from "tmdb-ts";
-import dynamic from "next/dynamic";
-import { Params } from "@/types";
-import { NextPage } from "next";
-import { mutateMovieTitle } from "@/utils/movies";
-import { siteConfig } from "@/config/site";
-import { useDocumentTitle } from "@mantine/hooks";
-import Footer from "@/components/ui/layout/Footer";
-import { Skeleton } from "@heroui/react";
-const PhotosSection = dynamic(() => import("@/components/ui/other/PhotosSection"));
-const DetailHeroBillboard = dynamic(() => import("@/components/sections/Detail/DetailHeroBillboard"));
-const CastsSection = dynamic(() => import("@/components/sections/Movie/Detail/Casts"));
-const RelatedSection = dynamic(() => import("@/components/sections/Movie/Detail/Related"));
-const MovieFacts = dynamic(() => import("@/components/sections/Movie/Detail/Facts"));
+import JsonLd from "@/components/seo/JsonLd";
+import {
+  DEFAULT_OG_IMAGE,
+  SITE_NAME,
+  absoluteUrl,
+  buildBreadcrumbJsonLd,
+  moviePath,
+  parseIdFromSlug,
+  personPath,
+  tmdbImageUrl,
+  toIsoDuration,
+  truncateDescription,
+} from "@/lib/seo";
+import MovieDetailClient from "./MovieDetailClient";
 
-const MovieDetailPage: NextPage<Params<{ id: number }>> = ({ params }) => {
-  const { id } = use(params);
+const loadMovie = cache(async (id: number) => getMovieDetails(id));
 
-  const {
-    data: result,
-    isPending,
-  } = useQuery({
-    queryFn: async () => {
-      const serverResult = await getMovieDetails(Number(id));
-      if ("data" in serverResult || serverResult.error === "not-found") return serverResult;
-      try {
-        const res = await tmdb.movies.details(Number(id), [
-          "images",
-          "videos",
-          "credits",
-          "keywords",
-          "recommendations",
-          "similar",
-          "reviews",
-          "watch/providers",
-        ]);
-        if (res?.id) return { data: res };
-      } catch (err) {
-        console.warn("TMDB movie details failed", err);
-      }
-      return serverResult;
+interface PageProps {
+  params: Promise<{ id: string }>;
+}
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { id: rawId } = await params;
+  const id = parseIdFromSlug(rawId);
+  if (!id) return { title: "Movie Not Found" };
+
+  const result = await loadMovie(id);
+  if (!("data" in result) || !result.data) {
+    return {
+      title: `Movie #${id}`,
+      alternates: { canonical: absoluteUrl(`/movie/${id}`) },
+    };
+  }
+
+  const movie = result.data;
+  const title = movie.title || movie.original_title || `Movie #${id}`;
+  const year = movie.release_date ? new Date(movie.release_date).getFullYear() : undefined;
+  const genres = Array.isArray(movie.genres)
+    ? movie.genres
+        .slice(0, 3)
+        .map((g: { name?: string }) => g.name)
+        .filter(Boolean)
+        .join(", ")
+    : "";
+  const rating =
+    typeof movie.vote_average === "number" && movie.vote_average > 0
+      ? `${movie.vote_average.toFixed(1)}/10`
+      : "";
+  const metaTitle = year
+    ? `${title} (${year}) — Cast, Rating, Trailer & Info`
+    : `${title} — Cast, Rating, Trailer & Info`;
+  const prefix = [genres, rating, year ? String(year) : ""].filter(Boolean).join(" • ");
+  const description = truncateDescription(
+    prefix ? `${prefix}. ${movie.overview || ""}` : movie.overview,
+    155,
+  );
+  const canonical = absoluteUrl(moviePath(id, title));
+  const ogImage =
+    tmdbImageUrl(movie.backdrop_path, "w1280") ||
+    tmdbImageUrl(movie.poster_path, "w780") ||
+    DEFAULT_OG_IMAGE;
+
+  return {
+    title: metaTitle,
+    description,
+    alternates: {
+      canonical,
     },
-    queryKey: ["movie-detail", id],
-  });
+    openGraph: {
+      type: "video.movie",
+      url: canonical,
+      siteName: SITE_NAME,
+      title: `${metaTitle} | ${SITE_NAME}`,
+      description,
+      images: [
+        {
+          url: ogImage,
+          width: 1280,
+          height: 720,
+          alt: `${title}${year ? ` (${year})` : ""} backdrop`,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${metaTitle} | ${SITE_NAME}`,
+      description,
+      images: [ogImage],
+    },
+  };
+}
 
-  const movie = result && "data" in result ? result.data : null;
+export default async function MovieDetailPage({ params }: PageProps) {
+  const { id: rawId } = await params;
+  const id = parseIdFromSlug(rawId);
+  if (!id) notFound();
 
-  useDocumentTitle(movie ? `${mutateMovieTitle(movie)} | ${siteConfig.name}` : siteConfig.name);
+  const result = await loadMovie(id);
+  if ("error" in result && result.error === "not-found") notFound();
 
-  if (isPending) {
-    return (
-      <div className="relative h-[62dvh] min-h-[420px] w-full overflow-hidden bg-[#0c0c0e] sm:h-[70dvh] lg:h-[78dvh]">
-        <Skeleton className="size-full rounded-none opacity-20" />
-      </div>
-    );
+  const movie = "data" in result ? result.data : undefined;
+  const canonicalPath = movie ? moviePath(id, movie.title || movie.original_title) : null;
+  if (canonicalPath && rawId !== canonicalPath.replace(/^\/movie\//, "")) {
+    permanentRedirect(canonicalPath);
   }
 
-  if (result && "error" in result && result.error === "not-found") notFound();
-  if (!movie) {
-    return (
-      <p className="px-6 py-24 text-center text-sm text-white/70">
-        This film could not be loaded from TMDB.
-      </p>
-    );
-  }
+  const structuredData = movie
+    ? buildMovieJsonLd(id, movie)
+    : null;
 
   return (
-    <div className="flex w-full flex-col overflow-x-hidden">
-      <Suspense fallback={<Spinner size="lg" className="absolute-center" variant="simple" />}>
-        <DetailHeroBillboard media={movie} type="movie" />
-
-        <div className="relative z-10 flex flex-col gap-8 pt-2 pb-16 md:gap-11">
-          <MovieFacts movie={movie} />
-          <CastsSection casts={(movie.credits?.cast || []) as Cast[]} />
-          <PhotosSection images={movie.images.backdrops as Image[]} heading="row" />
-          <RelatedSection movie={movie} />
-        </div>
-      </Suspense>
-
-      {/* Netflix Footer */}
-      <Footer />
-    </div>
+    <>
+      {structuredData ? <JsonLd data={structuredData} /> : null}
+      <MovieDetailClient id={id} initialData={movie} />
+    </>
   );
-};
+}
 
-export default MovieDetailPage;
+function buildMovieJsonLd(id: number, movie: any) {
+  const title = movie.title || movie.original_title || `Movie #${id}`;
+  const url = absoluteUrl(moviePath(id, title));
+  const image =
+    tmdbImageUrl(movie.poster_path, "w780") ||
+    tmdbImageUrl(movie.backdrop_path, "w1280") ||
+    DEFAULT_OG_IMAGE;
+
+  const trailer = Array.isArray(movie.videos?.results)
+    ? movie.videos.results.find(
+        (v: any) => v.site === "YouTube" && (v.type === "Trailer" || v.type === "Teaser"),
+      )
+    : null;
+
+  const directors = Array.isArray(movie.credits?.crew)
+    ? movie.credits.crew
+        .filter((c: any) => c.job === "Director")
+        .slice(0, 3)
+        .map((d: any) => ({
+          "@type": "Person",
+          name: d.name,
+          url: absoluteUrl(personPath(d.id, d.name)),
+        }))
+    : [];
+
+  const actors = Array.isArray(movie.credits?.cast)
+    ? movie.credits.cast.slice(0, 10).map((a: any) => ({
+        "@type": "Person",
+        name: a.name,
+        url: absoluteUrl(personPath(a.id, a.name)),
+      }))
+    : [];
+
+  const movieSchema: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "Movie",
+    name: title,
+    url,
+    description: truncateDescription(movie.overview, 300),
+    image,
+    ...(movie.release_date ? { datePublished: movie.release_date } : {}),
+    ...(toIsoDuration(movie.runtime) ? { duration: toIsoDuration(movie.runtime) } : {}),
+    ...(Array.isArray(movie.genres) && movie.genres.length > 0
+      ? { genre: movie.genres.map((g: any) => g.name).filter(Boolean) }
+      : {}),
+    ...(directors.length > 0 ? { director: directors } : {}),
+    ...(actors.length > 0 ? { actor: actors } : {}),
+    ...(typeof movie.vote_average === "number" &&
+    movie.vote_average > 0 &&
+    typeof movie.vote_count === "number" &&
+    movie.vote_count > 0
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: Number(movie.vote_average.toFixed(1)),
+            bestRating: 10,
+            worstRating: 1,
+            ratingCount: movie.vote_count,
+          },
+        }
+      : {}),
+    ...(trailer?.key
+      ? {
+          trailer: {
+            "@type": "VideoObject",
+            name: trailer.name || `${title} Trailer`,
+            description: truncateDescription(movie.overview, 160),
+            thumbnailUrl: `https://i.ytimg.com/vi/${trailer.key}/hqdefault.jpg`,
+            embedUrl: `https://www.youtube-nocookie.com/embed/${trailer.key}`,
+            ...(movie.release_date ? { uploadDate: movie.release_date } : {}),
+          },
+        }
+      : {}),
+  };
+
+  const breadcrumbs = buildBreadcrumbJsonLd([
+    { name: "Home", url: "/" },
+    { name: "Movies", url: "/discover" },
+    { name: title, url: moviePath(id, title) },
+  ]);
+
+  return [movieSchema, breadcrumbs];
+}

@@ -1,4 +1,10 @@
+import type { Metadata } from "next";
 import Script from "next/script";
+import { NOINDEX_ROBOTS } from "@/lib/seo";
+
+export const metadata: Metadata = {
+  robots: NOINDEX_ROBOTS,
+};
 
 export default function EmbedLayout({
   children,

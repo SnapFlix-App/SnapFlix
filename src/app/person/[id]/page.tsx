@@ -1,87 +1,137 @@
-"use client";
-
-import { Suspense, use } from "react";
-import { Spinner } from "@heroui/spinner";
-import { useQuery } from "@tanstack/react-query";
+import type { Metadata } from "next";
+import { cache } from "react";
+import { notFound, permanentRedirect } from "next/navigation";
 import { getPersonDetails } from "@/actions/catalog";
-import { tmdb } from "@/api/tmdb";
-import { notFound } from "next/navigation";
-import dynamic from "next/dynamic";
-import { Params } from "@/types";
-import { NextPage } from "next";
-import { siteConfig } from "@/config/site";
-import { useDocumentTitle } from "@mantine/hooks";
-import Footer from "@/components/ui/layout/Footer";
-import { Skeleton } from "@heroui/react";
+import JsonLd from "@/components/seo/JsonLd";
+import {
+  DEFAULT_OG_IMAGE,
+  SITE_NAME,
+  absoluteUrl,
+  buildBreadcrumbJsonLd,
+  parseIdFromSlug,
+  personPath,
+  tmdbImageUrl,
+  truncateDescription,
+} from "@/lib/seo";
+import PersonDetailClient from "./PersonDetailClient";
 
-const PersonHeroBillboard = dynamic(() => import("@/components/sections/Person/HeroBillboard"));
-const PersonFacts = dynamic(() => import("@/components/sections/Person/Facts"));
-const PersonKnownFor = dynamic(() => import("@/components/sections/Person/KnownFor"));
-const PersonFilmography = dynamic(() => import("@/components/sections/Person/Filmography"));
+const loadPerson = cache(async (id: number) => getPersonDetails(id));
 
-const PersonDetailPage: NextPage<Params<{ id: number }>> = ({ params }) => {
-  const { id } = use(params);
+interface PageProps {
+  params: Promise<{ id: string }>;
+}
 
-  const {
-    data: result,
-    isPending,
-  } = useQuery({
-    queryFn: async () => {
-      const serverResult = await getPersonDetails(Number(id));
-      if ("data" in serverResult || serverResult.error === "not-found") return serverResult;
-      try {
-        const res = await tmdb.people.details(Number(id), [
-          "combined_credits",
-          "images",
-          "external_ids",
-        ]);
-        if (res?.id) return { data: res };
-      } catch (err) {
-        console.warn("TMDB person details failed", err);
-      }
-      return serverResult;
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { id: rawId } = await params;
+  const id = parseIdFromSlug(rawId);
+  if (!id) return { title: "Person Not Found" };
+
+  const result = await loadPerson(id);
+  if (!("data" in result) || !result.data) {
+    return {
+      title: `Person #${id}`,
+      alternates: { canonical: absoluteUrl(`/person/${id}`) },
+    };
+  }
+
+  const person = result.data;
+  const name = person.name || `Person #${id}`;
+  const metaTitle = `${name} — Movies, TV Shows & Biography`;
+  const description = truncateDescription(
+    person.biography ||
+      `Explore ${name}'s biography, filmography, known-for movies, and TV shows on ${SITE_NAME}.`,
+    155,
+  );
+  const canonical = absoluteUrl(personPath(id, name));
+  const ogImage = tmdbImageUrl(person.profile_path, "w500") || DEFAULT_OG_IMAGE;
+
+  return {
+    title: metaTitle,
+    description,
+    alternates: {
+      canonical,
     },
-    queryKey: ["person-detail", id],
-  });
+    openGraph: {
+      type: "profile",
+      url: canonical,
+      siteName: SITE_NAME,
+      title: `${metaTitle} | ${SITE_NAME}`,
+      description,
+      images: [
+        {
+          url: ogImage,
+          alt: name,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${metaTitle} | ${SITE_NAME}`,
+      description,
+      images: [ogImage],
+    },
+  };
+}
 
-  const person = result && "data" in result ? result.data : null;
+export default async function PersonDetailPage({ params }: PageProps) {
+  const { id: rawId } = await params;
+  const id = parseIdFromSlug(rawId);
+  if (!id) notFound();
 
-  useDocumentTitle(person ? `${person.name} | ${siteConfig.name}` : siteConfig.name);
+  const result = await loadPerson(id);
+  if ("error" in result && result.error === "not-found") notFound();
 
-  if (isPending) {
-    return (
-      <div className="relative h-[62dvh] min-h-[420px] w-full overflow-hidden bg-[#0c0c0e] sm:h-[70dvh] lg:h-[78dvh]">
-        <Skeleton className="size-full rounded-none opacity-20" />
-      </div>
-    );
+  const person = "data" in result ? result.data : undefined;
+  const canonicalPath = person ? personPath(id, person.name) : null;
+  if (canonicalPath && rawId !== canonicalPath.replace(/^\/person\//, "")) {
+    permanentRedirect(canonicalPath);
   }
 
-  if (result && "error" in result && result.error === "not-found") notFound();
-  if (!person) {
-    return (
-      <p className="px-6 py-24 text-center text-sm text-white/70">
-        This person could not be loaded from TMDB.
-      </p>
-    );
-  }
-
-  const combinedCast = person.combined_credits?.cast || [];
+  const structuredData = person ? buildPersonJsonLd(id, person) : null;
 
   return (
-    <div className="flex w-full flex-col overflow-x-hidden">
-      <Suspense fallback={<Spinner size="lg" className="absolute-center" variant="simple" />}>
-        <PersonHeroBillboard person={person} />
-
-        <div className="relative z-10 flex flex-col gap-8 pt-2 pb-16 md:gap-11">
-          <PersonFacts person={person} />
-          <PersonKnownFor credits={combinedCast} />
-          <PersonFilmography credits={combinedCast} />
-        </div>
-      </Suspense>
-
-      <Footer />
-    </div>
+    <>
+      {structuredData ? <JsonLd data={structuredData} /> : null}
+      <PersonDetailClient id={id} initialData={person} />
+    </>
   );
-};
+}
 
-export default PersonDetailPage;
+function buildPersonJsonLd(id: number, person: any) {
+  const name = person.name || `Person #${id}`;
+  const url = absoluteUrl(personPath(id, name));
+  const image = tmdbImageUrl(person.profile_path, "w500") || DEFAULT_OG_IMAGE;
+
+  const sameAs: string[] = [];
+  if (person.external_ids?.imdb_id) {
+    sameAs.push(`https://www.imdb.com/name/${person.external_ids.imdb_id}`);
+  }
+  if (person.external_ids?.instagram_id) {
+    sameAs.push(`https://www.instagram.com/${person.external_ids.instagram_id}`);
+  }
+  if (person.external_ids?.twitter_id) {
+    sameAs.push(`https://x.com/${person.external_ids.twitter_id}`);
+  }
+
+  const personSchema: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "Person",
+    name,
+    url,
+    image,
+    ...(person.biography ? { description: truncateDescription(person.biography, 300) } : {}),
+    ...(person.birthday ? { birthDate: person.birthday } : {}),
+    ...(person.deathday ? { deathDate: person.deathday } : {}),
+    ...(person.known_for_department ? { jobTitle: person.known_for_department } : {}),
+    ...(person.place_of_birth ? { birthPlace: person.place_of_birth } : {}),
+    ...(sameAs.length > 0 ? { sameAs } : {}),
+  };
+
+  const breadcrumbs = buildBreadcrumbJsonLd([
+    { name: "Home", url: "/" },
+    { name: "People", url: "/discover" },
+    { name, url: personPath(id, name) },
+  ]);
+
+  return [personSchema, breadcrumbs];
+}

@@ -15,7 +15,8 @@ import { TbFolder, TbFolderFilled } from "react-icons/tb";
 
 export const siteConfig: SiteConfigType = {
   name: "SnapFlix",
-  description: "Watch Movies & TV Shows Online on SnapFlix - Your Private Streaming Platform.",
+  description:
+    "Discover trending movies, TV shows, anime, ratings, cast, trailers, and where to watch on SnapFlix.",
   favicon: "/snapflix.png",
   navItems: [
     {

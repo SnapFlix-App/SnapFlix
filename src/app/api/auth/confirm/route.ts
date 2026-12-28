@@ -19,11 +19,11 @@ export const GET = async (request: NextRequest) => {
       token_hash,
     });
 
-    console.error({ error });
-
     if (!error) {
       return redirect(next);
     }
+
+    console.error("Email verification error:", error);
   }
 
   return redirect("/auth?error=true");

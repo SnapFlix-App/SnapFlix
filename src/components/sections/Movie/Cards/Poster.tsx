@@ -3,6 +3,7 @@ import VaulDrawer from "@/components/ui/overlay/VaulDrawer";
 import useBreakpoints from "@/hooks/useBreakpoints";
 import useDeviceVibration from "@/hooks/useDeviceVibration";
 import { getImageUrl, mutateMovieTitle } from "@/utils/movies";
+import { moviePath } from "@/lib/seo";
 import { Card, CardBody, CardFooter, CardHeader, Chip, Image, Tooltip } from "@heroui/react";
 import { useDisclosure } from "@mantine/hooks";
 import Link from "next/link";
@@ -53,7 +54,7 @@ const MoviePosterCard: React.FC<MoviePosterCardProps> = ({ movie, variant = "ful
         }}
         content={<HoverPosterCard id={movie.id} />}
       >
-        <Link href={`/movie/${movie.id}`} {...longPress()} className="block">
+        <Link href={moviePath(movie.id, title)} {...longPress()} className="block">
           {variant === "full" && (
             <div className="poster-frame group motion-preset-focus aspect-2/3 h-[250px] text-white transition duration-300 hover:outline-[#E50914]/80 hover:shadow-[0_16px_36px_rgba(229,9,20,0.28)] md:h-[300px]">
               <Image
