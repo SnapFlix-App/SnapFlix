@@ -117,9 +117,14 @@ const Footer: React.FC = () => {
               ♥
             </span>
             <span>by</span>
-            <span className="rounded-md border border-white/15 bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-white">
+            <a
+              href="https://ansarixfarhan.cloud"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-md border border-white/15 bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-white transition hover:border-red-500/50 hover:bg-white/[0.12]"
+            >
               FARHAN ANSARI
-            </span>
+            </a>
           </p>
         </div>
       </div>
