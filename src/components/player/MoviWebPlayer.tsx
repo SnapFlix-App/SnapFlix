@@ -97,6 +97,7 @@ export function MoviWebPlayer({
   subtitle = '',
   episodeTitle,
   episodes,
+  hasNextEpisode,
   year,
   contentRating,
   poster,
@@ -1035,12 +1036,17 @@ export function MoviWebPlayer({
     };
   }, [showEpisodes, type, title, epList, season, aniSeasons.length]);
 
-  // Keep episode list preloaded for TV/anime so Next Episode popup always has metadata
+  // Keep episode list synced from parent (supports episode-group split shows like 220542)
+  // or fetched from TMDB when season changes so Next Episode popup always has metadata.
   useEffect(() => {
-    if (type === 'movie' || !tmdbId || epList.length > 0) return;
+    if (type === 'movie' || !tmdbId) return;
+    if (Array.isArray(episodes) && episodes.length > 0) {
+      setEpList(episodes as any);
+      return;
+    }
     let cancelled = false;
     fetch(`/api/tmdb/tv/${tmdbId}/season/${season}`)
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!cancelled && Array.isArray(d?.episodes)) {
           setEpList(d.episodes);
@@ -1050,17 +1056,18 @@ export function MoviWebPlayer({
     return () => {
       cancelled = true;
     };
-  }, [type, tmdbId, season, epList.length]);
+  }, [type, tmdbId, season, episodes]);
 
-  // Resolve the true next episode (same season, OR next season E1, OR null if series ended)
+  // Resolve the true next episode (same season, OR next season E1, OR parent fallback, OR null if series ended)
   useEffect(() => {
-    if (type === 'movie' || !tmdbId || epList.length === 0) {
+    if (type === 'movie' || !tmdbId) {
       setNextEpTarget(null);
       return;
     }
+    const effectiveList = Array.isArray(episodes) && episodes.length > 0 ? (episodes as any[]) : epList;
     const today = new Date().toISOString().slice(0, 10);
     const nextNum = Number(episode) + 1;
-    const sameSeasonNext = epList.find(
+    const sameSeasonNext = effectiveList.find(
       (e) => e.episode_number === nextNum && (!e.air_date || e.air_date <= today)
     );
     if (sameSeasonNext) {
@@ -1088,17 +1095,34 @@ export function MoviWebPlayer({
             name: firstReleased.name || `Episode ${firstReleased.episode_number || 1}`,
             still_path: firstReleased.still_path,
           });
+        } else if (hasNextEpisode) {
+          // Episode-group split season boundary fallback (TMDB has no season + 1 endpoint)
+          setNextEpTarget({
+            season: season + 1,
+            episode: 1,
+            name: `Episode 1`,
+          });
         } else {
           setNextEpTarget(null);
         }
       })
       .catch(() => {
-        if (!cancelled) setNextEpTarget(null);
+        if (!cancelled) {
+          if (hasNextEpisode) {
+            setNextEpTarget({
+              season: season + 1,
+              episode: 1,
+              name: `Episode 1`,
+            });
+          } else {
+            setNextEpTarget(null);
+          }
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [type, tmdbId, season, episode, epList]);
+  }, [type, tmdbId, season, episode, epList, episodes, hasNextEpisode]);
 
   // Reset next-episode popup whenever season/episode changes
   useEffect(() => {

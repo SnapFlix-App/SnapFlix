@@ -409,14 +409,14 @@ const WatchTvPage: NextPage<
           {/* Quick Actions Toolbar */}
           <div className="flex items-center justify-between gap-2 overflow-x-auto pb-1">
             <div className="flex items-center gap-2 shrink-0">
-              {hasNextEpisode && (
+              {hasNextEpisode && nextEpisodeTarget && (
                 <Button
                   size="sm"
                   color="primary"
                   variant="solid"
                   className="font-semibold text-xs"
                   startContent={<FaForwardStep size={12} />}
-                  onPress={() => handleSelectEpisode(currentSeason, currentEpisode + 1)}
+                  onPress={() => handleSelectEpisode(nextEpisodeTarget.season, nextEpisodeTarget.episode)}
                 >
                   Next Ep
                 </Button>
