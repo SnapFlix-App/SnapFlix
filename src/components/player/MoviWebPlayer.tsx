@@ -862,11 +862,16 @@ export function MoviWebPlayer({
             onEpisodesClick();
           } else {
             setShowEpisodes((v) => !v);
-            if (epList.length === 0 && !epLoading) {
+            const hasParentEps = Array.isArray(episodes) && episodes.length > 0;
+            if (!hasParentEps && epList.length === 0 && !epLoading) {
               setEpLoading(true);
               fetch(`/api/tmdb/tv/${tmdbId}/season/${season}`)
-                .then((r) => r.json())
-                .then((d) => setEpList(Array.isArray(d?.episodes) ? d.episodes : []))
+                .then((r) => (r.ok ? r.json() : null))
+                .then((d) => {
+                  if (Array.isArray(d?.episodes) && d.episodes.length > 0) {
+                    setEpList(d.episodes);
+                  }
+                })
                 .catch(() => {})
                 .finally(() => setEpLoading(false));
             }
@@ -1682,14 +1687,19 @@ export function MoviWebPlayer({
             </div>
 
             {/* Body: Left chunk + Right episode cards */}
-            {epLoading ? (
-              <div className="flex-1 flex items-center justify-center text-sm text-white/60">Loading episodes...</div>
-            ) : epList.length === 0 ? (
-              <div className="flex-1 flex items-center justify-center text-sm text-white/60">No episodes found.</div>
-            ) : (
+            {(() => {
+              const displayEpList =
+                Array.isArray(episodes) && episodes.length > 0 ? (episodes as any[]) : epList;
+              if (epLoading && displayEpList.length === 0) {
+                return <div className="flex-1 flex items-center justify-center text-sm text-white/60">Loading episodes...</div>;
+              }
+              if (displayEpList.length === 0) {
+                return <div className="flex-1 flex items-center justify-center text-sm text-white/60">No episodes found.</div>;
+              }
+              return (
               (() => {
                 const today = new Date().toISOString().slice(0, 10);
-                const releasedEps = epList.filter((e) => !e.air_date || e.air_date <= today);
+                const releasedEps = displayEpList.filter((e) => !e.air_date || e.air_date <= today);
                 const seasons = Array.from(new Set(releasedEps.map((e) => e.season_number ?? season))).sort((a, b) => a - b);
                 type EpItem = (typeof releasedEps)[number];
                 type EpGroup = { label: string; displaySeason?: number; offset: number; count: number; items: EpItem[] };
@@ -1816,7 +1826,8 @@ export function MoviWebPlayer({
               </div>
                 );
               })()
-            )}
+              );
+            })()}
           </div>
         </div>
       )}
