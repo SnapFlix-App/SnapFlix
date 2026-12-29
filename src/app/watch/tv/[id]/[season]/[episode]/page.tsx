@@ -355,6 +355,7 @@ const WatchTvPage: NextPage<
             episode={playerEpisode}
             episodeTitle={currentEpisodeData?.name}
             episodes={episodesList}
+            allSeasons={seasonsList}
             hasNextEpisode={hasNextEpisode}
             onNextEpisode={
               nextEpisodeTarget

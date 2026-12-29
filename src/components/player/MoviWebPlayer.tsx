@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 interface StreamItem {
   server?: string;
@@ -30,6 +30,7 @@ export interface MoviWebPlayerProps {
   subtitle?: string;
   episodeTitle?: string;
   episodes?: Array<{ episode_number: number; name?: string; still_path?: string | null; runtime?: number | null; overview?: string }>;
+  allSeasons?: Array<{ season_number: number; name?: string; episode_count?: number; episodes?: Array<{ episode_number: number; season_number?: number; air_date?: string; name?: string; still_path?: string | null; runtime?: number | null; overview?: string }> }>;
   hasNextEpisode?: boolean;
   year?: number | string;
   initialTime?: number;
@@ -97,6 +98,7 @@ export function MoviWebPlayer({
   subtitle = '',
   episodeTitle,
   episodes,
+  allSeasons,
   hasNextEpisode,
   year,
   contentRating,
@@ -192,6 +194,9 @@ export function MoviWebPlayer({
   const [showEpisodes, setShowEpisodes] = useState(false);
   const [epList, setEpList] = useState<Array<{ episode_number: number; season_number?: number; air_date?: string; name: string; still_path?: string; runtime?: number; overview?: string }>>([]);
   const [activeEpGroup, setActiveEpGroup] = useState(0);
+  const [overlaySeason, setOverlaySeason] = useState<number>(season);
+  const [overlaySeasonCache, setOverlaySeasonCache] = useState<Record<number, Array<{ episode_number: number; season_number?: number; air_date?: string; name: string; still_path?: string; runtime?: number; overview?: string }>>>({});
+  const [overlaySeasonLoading, setOverlaySeasonLoading] = useState(false);
   const [aniSeasons, setAniSeasons] = useState<Array<{ season: number; episodes: number; title: string }>>([]);
   const [epLoading, setEpLoading] = useState(false);
   const [autoPlay, setAutoPlay] = useState(true);
@@ -1133,7 +1138,30 @@ export function MoviWebPlayer({
   useEffect(() => {
     setNextEpCountdown(null);
     nextEpDismissedRef.current = null;
+    setOverlaySeason(season);
   }, [season, episode]);
+
+  const handleSelectOverlaySeason = useCallback(
+    (seasonNum: number) => {
+      setOverlaySeason(seasonNum);
+      const fromAll = allSeasons?.find((s) => s.season_number === seasonNum);
+      if (Array.isArray(fromAll?.episodes) && fromAll.episodes.length > 0) return;
+      if (seasonNum === season && Array.isArray(episodes) && episodes.length > 0) return;
+      if (overlaySeasonCache[seasonNum]?.length) return;
+      if (!tmdbId) return;
+      setOverlaySeasonLoading(true);
+      fetch(`/api/tmdb/tv/${tmdbId}/season/${seasonNum}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.episodes) && d.episodes.length > 0) {
+            setOverlaySeasonCache((prev) => ({ ...prev, [seasonNum]: d.episodes }));
+          }
+        })
+        .catch(() => {})
+        .finally(() => setOverlaySeasonLoading(false));
+    },
+    [allSeasons, season, episodes, overlaySeasonCache, tmdbId]
+  );
 
   // Next Episode 10s countdown + autoplay (strictly obeys autoPlay toggle & nextEpTarget)
   useEffect(() => {
@@ -1686,14 +1714,27 @@ export function MoviWebPlayer({
               </div>
             </div>
 
-            {/* Body: Left chunk + Right episode cards */}
+            {/* Body: Left season/chunk selector + Right episode cards */}
             {(() => {
-              const displayEpList =
-                Array.isArray(episodes) && episodes.length > 0 ? (episodes as any[]) : epList;
-              if (epLoading && displayEpList.length === 0) {
+              const hasMultiSeasons = Array.isArray(allSeasons) && allSeasons.length > 1;
+              const selectedSeasonObj = hasMultiSeasons
+                ? allSeasons.find((s) => s.season_number === overlaySeason)
+                : undefined;
+              const activeSeasonRawEps = hasMultiSeasons
+                ? Array.isArray(selectedSeasonObj?.episodes) && selectedSeasonObj.episodes.length > 0
+                  ? (selectedSeasonObj.episodes as any[])
+                  : overlaySeason === season && Array.isArray(episodes) && episodes.length > 0
+                  ? (episodes as any[])
+                  : overlaySeasonCache[overlaySeason] || (overlaySeason === season ? epList : [])
+                : Array.isArray(episodes) && episodes.length > 0
+                ? (episodes as any[])
+                : epList;
+              const displayEpList = activeSeasonRawEps;
+              const isShowingMultiLoading = overlaySeasonLoading && displayEpList.length === 0;
+              if ((epLoading || isShowingMultiLoading) && displayEpList.length === 0 && !hasMultiSeasons) {
                 return <div className="flex-1 flex items-center justify-center text-sm text-white/60">Loading episodes...</div>;
               }
-              if (displayEpList.length === 0) {
+              if (displayEpList.length === 0 && !hasMultiSeasons) {
                 return <div className="flex-1 flex items-center justify-center text-sm text-white/60">No episodes found.</div>;
               }
               return (
@@ -1741,38 +1782,71 @@ export function MoviWebPlayer({
                       })();
                 const safeIdx = Math.min(activeEpGroup, Math.max(0, groups.length - 1));
                 const activeGroup = groups[safeIdx];
-                const visibleEps = activeGroup?.items ?? releasedEps;
+                const visibleEps = hasMultiSeasons ? releasedEps : (activeGroup?.items ?? releasedEps);
                 return (
               <div className="flex flex-1 flex-col sm:flex-row gap-4 sm:gap-6 min-h-0">
-                <div className="flex sm:flex-col gap-2 sm:w-40 shrink-0 overflow-x-auto sm:overflow-y-auto pb-1 sm:pb-0">
-                  {groups.map((g, idx) => (
-                    <button
-                      key={g.label}
-                      type="button"
-                      onClick={() => setActiveEpGroup(idx)}
-                      className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs font-semibold shrink-0 transition ${
-                        idx === safeIdx
-                          ? 'border-[#E50914]/70 bg-[#E50914]/15 text-white'
-                          : 'border-white/10 bg-white/5 text-white/75 hover:bg-white/10 hover:text-white'
-                      }`}
-                    >
-                      <span>{g.label}</span>
-                      <span className="text-white/50">{g.count} Eps</span>
-                    </button>
-                  ))}
+                <div className="flex sm:flex-col gap-2 sm:w-44 shrink-0 overflow-x-auto sm:overflow-y-auto pb-1 sm:pb-0">
+                  {hasMultiSeasons
+                    ? allSeasons!.map((s) => {
+                        const isActiveSeason = s.season_number === overlaySeason;
+                        const epCount =
+                          Array.isArray(s.episodes) && s.episodes.length > 0
+                            ? s.episodes.filter((e) => !e.air_date || e.air_date <= today).length
+                            : s.episode_count;
+                        return (
+                          <button
+                            key={s.season_number}
+                            type="button"
+                            onClick={() => handleSelectOverlaySeason(s.season_number)}
+                            className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs font-semibold shrink-0 transition ${
+                              isActiveSeason
+                                ? 'border-[#E50914]/70 bg-[#E50914]/15 text-white'
+                                : 'border-white/10 bg-white/5 text-white/75 hover:bg-white/10 hover:text-white'
+                            }`}
+                          >
+                            <span className="truncate">{s.name || `Season ${s.season_number}`}</span>
+                            {epCount ? <span className="text-white/50 shrink-0">{epCount} Eps</span> : null}
+                          </button>
+                        );
+                      })
+                    : groups.map((g, idx) => (
+                        <button
+                          key={g.label}
+                          type="button"
+                          onClick={() => setActiveEpGroup(idx)}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs font-semibold shrink-0 transition ${
+                            idx === safeIdx
+                              ? 'border-[#E50914]/70 bg-[#E50914]/15 text-white'
+                              : 'border-white/10 bg-white/5 text-white/75 hover:bg-white/10 hover:text-white'
+                          }`}
+                        >
+                          <span>{g.label}</span>
+                          <span className="text-white/50">{g.count} Eps</span>
+                        </button>
+                      ))}
                 </div>
                 <div className="flex-1 overflow-y-auto pr-1 space-y-3">
-                  {visibleEps.map((ep, epIdx) => {
-                    const epSeason = ep.season_number ?? season;
-                    const isCurrent = ep.episode_number === episode && epSeason === season;
-                    const labelText =
-                      activeGroup?.displaySeason != null && seasons.length === 1
+                  {isShowingMultiLoading ? (
+                    <div className="flex h-full items-center justify-center text-sm text-white/60">
+                      Loading Season {overlaySeason}...
+                    </div>
+                  ) : visibleEps.length === 0 ? (
+                    <div className="flex h-full items-center justify-center text-sm text-white/60">
+                      No released episodes found for Season {overlaySeason}.
+                    </div>
+                  ) : (
+                    visibleEps.map((ep, epIdx) => {
+                      const epSeason = hasMultiSeasons ? overlaySeason : (ep.season_number ?? season);
+                      const isCurrent = ep.episode_number === episode && epSeason === season;
+                      const labelText = hasMultiSeasons
+                        ? `S${epSeason} E${ep.episode_number}`
+                        : activeGroup?.displaySeason != null && seasons.length === 1
                         ? `S${activeGroup.displaySeason} E${epIdx + 1}`
                         : seasons.length > 1 || ep.episode_number <= 24
                         ? `S${epSeason} E${ep.episode_number}`
                         : `Ep ${ep.episode_number}`;
-                    const thumb = ep.still_path ? `https://image.tmdb.org/t/p/w300${ep.still_path}` : poster;
-                    return (
+                      const thumb = ep.still_path ? `https://image.tmdb.org/t/p/w300${ep.still_path}` : poster;
+                      return (
                       <button
                         key={`${epSeason}-${ep.episode_number}`}
                         type="button"
@@ -1821,7 +1895,8 @@ export function MoviWebPlayer({
                         </div>
                       </button>
                     );
-                  })}
+                  })
+                  )}
                 </div>
               </div>
                 );
