@@ -258,7 +258,6 @@ export function MoviWebPlayer({
     const qs = new URLSearchParams({
       tmdbId: String(tmdbId),
       type: apiType,
-      platform: 'app',
     });
     if (apiType !== 'movie') {
       qs.set('season', String(season));
@@ -1221,9 +1220,8 @@ export function MoviWebPlayer({
             type: type === 'anime' ? 'tv' : type,
             season: String(nextEpTarget.season),
             episode: String(nextEpTarget.episode),
-            platform: 'web',
           });
-          fetch(`https://api.snapflix.indevs.in/api/resolve?${q.toString()}`).catch(() => {});
+          fetch(`https://api.snapflix.indevs.in/api/provider/resolve?${q.toString()}`).catch(() => {});
         }
       }
       if (remaining <= 10 && remaining > 0.2) {

@@ -10,7 +10,7 @@ const CORS_HEADERS = {
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
-  searchParams.set('platform', 'web');
+  searchParams.delete('platform');
 
   try {
     const gatewayToken = (process.env.SNAPFLIX_GATEWAY_TOKEN || '').trim();
