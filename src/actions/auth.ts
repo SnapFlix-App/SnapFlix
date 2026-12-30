@@ -128,10 +128,11 @@ const signUpAction: AuthAction<RegisterFormInput> = async (data, supabase) => {
     return { success: false, message: "User not created. Please try again." };
   }
 
-  // Insert profile
-  const { error: profileError } = await supabase
-    .from("profiles")
-    .upsert({ id: authData.user.id, username: data.username }, { onConflict: "id" });
+  // Insert profile (default name = username; user can edit name later in profile)
+  const { error: profileError } = await (supabase.from("profiles") as any).upsert(
+    { id: authData.user.id, username: data.username, name: data.username },
+    { onConflict: "id" },
+  );
 
   if (profileError) {
     console.error("Profile creation error:", profileError);
