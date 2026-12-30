@@ -25,7 +25,15 @@ const fetchUser = async (): Promise<AuthUserData | null> => {
   } = await supabase.auth.getUser();
 
   if (error) {
-    if (error.message === "Auth session missing!") {
+    const msg = error.message || "";
+    if (
+      msg === "Auth session missing!" ||
+      msg.includes("sub claim") ||
+      msg.includes("does not exist") ||
+      msg.includes("JWT") ||
+      msg.includes("Refresh Token")
+    ) {
+      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
       return null;
     }
     console.error("Error fetching user:", error.message);

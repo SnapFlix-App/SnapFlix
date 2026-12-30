@@ -51,18 +51,24 @@ const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({ variant = "faded"
       }
 
       if (data?.user) {
-        // Ensure user profile in database
+        // Ensure user profile in database: username = email prefix, name = Google display name
         try {
           const username =
-            data.user.user_metadata?.full_name?.replace(/\s+/g, "_") ||
-            data.user.user_metadata?.name?.replace(/\s+/g, "_") ||
-            data.user.email?.split("@")[0] ||
-            "User";
+            data.user.email?.split("@")[0]?.trim() || "user";
+          const name = (
+            data.user.user_metadata?.full_name ||
+            data.user.user_metadata?.name ||
+            username
+          )
+            .toString()
+            .replace(/_/g, " ")
+            .trim();
 
           await supabase.from("profiles").upsert(
             {
               id: data.user.id,
               username,
+              name,
             },
             { onConflict: "id" }
           );

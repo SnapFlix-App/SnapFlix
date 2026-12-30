@@ -31,9 +31,15 @@ export const GET = async (request: Request) => {
             .maybeSingle();
 
           if (!profile) {
-            // Get base username from Google
-            const baseUsername =
-              user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split("@")[0] || "User";
+            const baseUsername = user.email?.split("@")[0]?.trim() || "user";
+            const googleName = (
+              user.user_metadata?.full_name ||
+              user.user_metadata?.name ||
+              baseUsername
+            )
+              .toString()
+              .replace(/_/g, " ")
+              .trim();
 
             // Function to generate unique username
             const generateUniqueUsername = async (base: string) => {
@@ -53,11 +59,11 @@ export const GET = async (request: Request) => {
                 }
 
                 const randomNum = Math.floor(1000 + Math.random() * 9000);
-                username = `${base.trim()} ${randomNum}`;
+                username = `${base.trim()}${randomNum}`;
                 attempts++;
               }
 
-              return `${base.trim()} ${Date.now().toString().slice(-4)}`;
+              return `${base.trim()}${Date.now().toString().slice(-4)}`;
             };
 
             const uniqueUsername = await generateUniqueUsername(baseUsername);
@@ -65,6 +71,7 @@ export const GET = async (request: Request) => {
             const { error: profileError } = await adminSupabase.from("profiles").insert({
               id: user.id,
               username: uniqueUsername,
+              name: googleName,
             });
 
             if (profileError) {
