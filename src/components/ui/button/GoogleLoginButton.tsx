@@ -64,7 +64,7 @@ const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({ variant = "faded"
             .replace(/_/g, " ")
             .trim();
 
-          await supabase.from("profiles").upsert(
+          await (supabase.from("profiles") as any).upsert(
             {
               id: data.user.id,
               username,

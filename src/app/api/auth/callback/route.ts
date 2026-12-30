@@ -68,7 +68,7 @@ export const GET = async (request: Request) => {
 
             const uniqueUsername = await generateUniqueUsername(baseUsername);
 
-            const { error: profileError } = await adminSupabase.from("profiles").insert({
+            const { error: profileError } = await (adminSupabase.from("profiles") as any).insert({
               id: user.id,
               username: uniqueUsername,
               name: googleName,
