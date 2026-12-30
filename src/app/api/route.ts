@@ -14,7 +14,7 @@ This is SnapFlix's private stream resolver backend. You possess neither the clea
 Close DevTools, wipe the drool off your keyboard, and go back to watching movies like a normal human being.
 
 ---
-👉 Official Website: https://snapflix.indevs.in
+👉 Official Website: https://snapflix.cv
 INCIDENT ID: #YOUR_EGO_HAS_BEEN_CRUSHED | PROTOCOL: ZERO_CHILL
 `;
 

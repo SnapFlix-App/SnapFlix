@@ -1,5 +1,5 @@
 export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL || "https://snapflix.indevs.in"
+  process.env.NEXT_PUBLIC_SITE_URL || "https://snapflix.cv"
 ).replace(/\/$/, "");
 
 export const SITE_NAME = "SnapFlix";
