@@ -2010,7 +2010,12 @@ export function MoviWebPlayer({
           theme="dark"
           themecolor="#E50914"
           sw="auto"
-          engine={streamUrl.toLowerCase().includes('.m3u8') ? 'hlsjs shaka native' : undefined}
+          engine={
+            streamUrl.toLowerCase().includes('.m3u8') ||
+            ['m3u8', 'hls'].includes(String(activeStream?.type || '').toLowerCase())
+              ? 'hlsjs shaka native'
+              : undefined
+          }
           controls
           autoplay
           playsinline
