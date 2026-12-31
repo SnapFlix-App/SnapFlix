@@ -832,7 +832,7 @@ export function MoviWebPlayer({
         const lbl = (audioItem.querySelector('.movi-audio-track-label')?.textContent || '').trim();
         if (lbl) preferredAudioRef.current = lbl;
       }
-      if (target?.closest?.('.movi-settings-btn, .movi-audio-track-btn, .movi-subtitle-track-btn, [aria-label*="Settings" i], [aria-label*="Audio" i], [aria-label*="Subtitle" i], [aria-label*="Captions" i]')) {
+      if (target?.closest?.('.movi-settings-btn, .movi-settings-panel, .movi-audio-track-btn, .movi-subtitle-track-btn, [aria-label*="Settings" i], [aria-label*="Audio" i], [aria-label*="Subtitle" i], [aria-label*="Captions" i]')) {
         cleanPopups();
         setTimeout(cleanPopups, 150);
       }
