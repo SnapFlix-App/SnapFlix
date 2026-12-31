@@ -787,12 +787,44 @@ export function MoviWebPlayer({
 
     const cleanPopups = () => {
       requestAnimationFrame(() => {
-        // Hide "Auto" row in native HLS quality menu (keep default Auto ABR behavior in background)
+        // Hide "Auto" row and normalize cropped widescreen heights (e.g. 804p -> 1080p, 536p -> 720p, 302p -> 360p)
+        const normalizeQualityLabel = (h: number) => {
+          if (h >= 1600) return '2160p';
+          if (h >= 780) return '1080p';
+          if (h >= 500) return '720p';
+          if (h >= 340) return '480p';
+          if (h >= 240) return '360p';
+          return '240p';
+        };
+        const seenQuality = new Set<string>();
         root.querySelectorAll('.movi-quality-item').forEach((item) => {
           const elItem = item as HTMLElement;
-          const lbl = (item.querySelector('.movi-quality-label')?.textContent || '').trim();
+          const labelEl = item.querySelector('.movi-quality-label') as HTMLElement | null;
+          const lbl = (labelEl?.textContent || '').trim();
           if (/^auto\b/i.test(lbl)) {
             elItem.style.display = 'none';
+            return;
+          }
+          const hm = lbl.match(/^(\d{3,4})p\b/i);
+          let normKey = lbl.toLowerCase();
+          if (hm && labelEl) {
+            const std = normalizeQualityLabel(Number(hm[1]));
+            normKey = std.toLowerCase();
+            if (hm[0].toLowerCase() !== std.toLowerCase()) {
+              const textNode = Array.from(labelEl.childNodes).find(
+                (n) => n.nodeType === Node.TEXT_NODE && /\d{3,4}p/i.test(n.textContent || '')
+              );
+              if (textNode) {
+                textNode.textContent = (textNode.textContent || '').replace(/\d{3,4}p/i, std);
+              } else {
+                labelEl.textContent = lbl.replace(/^\d{3,4}p\b/i, std);
+              }
+            }
+          }
+          if (normKey && seenQuality.has(normKey)) elItem.style.display = 'none';
+          else if (normKey) {
+            seenQuality.add(normKey);
+            elItem.style.display = '';
           }
         });
         const seenAudio = new Set<string>();
