@@ -85,6 +85,16 @@ export function toIsoDuration(minutes?: number | null): string | undefined {
   return `PT${hrs > 0 ? `${hrs}H` : ""}${mins > 0 ? `${mins}M` : ""}`;
 }
 
+export function toIsoDateTime(input?: string | null): string | undefined {
+  if (!input || typeof input !== "string") return undefined;
+  const trimmed = input.trim();
+  if (!trimmed) return undefined;
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? `${trimmed}T00:00:00Z` : trimmed;
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) return undefined;
+  return parsed.toISOString();
+}
+
 export function buildBreadcrumbJsonLd(items: Array<{ name: string; url: string }>) {
   return {
     "@context": "https://schema.org",

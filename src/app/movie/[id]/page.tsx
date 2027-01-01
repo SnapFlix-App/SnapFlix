@@ -12,6 +12,7 @@ import {
   parseIdFromSlug,
   personPath,
   tmdbImageUrl,
+  toIsoDateTime,
   toIsoDuration,
   truncateDescription,
 } from "@/lib/seo";
@@ -153,6 +154,8 @@ function buildMovieJsonLd(id: number, movie: any) {
       }))
     : [];
 
+  const trailerUploadDate = toIsoDateTime(trailer?.published_at) || toIsoDateTime(movie.release_date);
+
   const movieSchema: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "Movie",
@@ -189,7 +192,7 @@ function buildMovieJsonLd(id: number, movie: any) {
             description: truncateDescription(movie.overview, 160),
             thumbnailUrl: `https://i.ytimg.com/vi/${trailer.key}/hqdefault.jpg`,
             embedUrl: `https://www.youtube-nocookie.com/embed/${trailer.key}`,
-            ...(movie.release_date ? { uploadDate: movie.release_date } : {}),
+            ...(trailerUploadDate ? { uploadDate: trailerUploadDate } : {}),
           },
         }
       : {}),
